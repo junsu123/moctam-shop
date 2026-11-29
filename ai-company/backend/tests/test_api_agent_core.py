@@ -53,8 +53,9 @@ async def test_promote_brain_via_approval_queue(owner: OwnerSession, tmp_path: P
 
     items = {i["agent_key"]: i for i in (await api.post("/api/v1/brains/sync", headers=owner.h)).json()}
     assert items["content_agent"]["status"] == "proposed" and items["seo_agent"]["status"] == "unchanged"
-    assert (await api.get("/api/v1/approvals/count")).json() == {"pending": 1}
-    appr = (await api.get("/api/v1/approvals")).json()[0]
+    assert items["brand_voice"]["status"] == "pending"  # giọng văn thương hiệu (Claude soạn) cũng vào hàng chờ duyệt
+    assert (await api.get("/api/v1/approvals/count")).json() == {"pending": 2}
+    appr = next(a for a in (await api.get("/api/v1/approvals")).json() if a["subject_type"] != "brand_voice")
     assert appr["risk"] == "high" and appr["title"] == "Thăng hạng bộ não Nội dung: 1.0.0 → 1.1.0"
     assert {"path": "budget.usd_per_day", "from": 0.1, "to": 0.2} in appr["payload"]["diff"]
     versions = (await api.get("/api/v1/agents/content_agent/brains")).json()

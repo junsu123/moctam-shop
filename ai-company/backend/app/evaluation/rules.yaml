@@ -1,0 +1,44 @@
+# Rubric của Evaluation Service (BRAIN_SPEC §8). Sửa tệp này = tăng `version` (điểm cũ giữ rubric_version cũ).
+# Tầng 1 "tất định" là cổng chặn: tiêu chí thành công của việc hoặc lỗi chặn của Content Gate trượt thì điểm cả việc = 0.
+# Các mục mềm (items) cộng thành điểm tầng tất định. Tầng người, kinh doanh, LLM-judge xem service.py.
+version: 1.0.0
+weights:
+  human: 0.6          # phản hồi của Owner: duyệt nguyên văn / sửa rồi duyệt / từ chối, gỡ bài
+  deterministic: 0.25
+  business: 0.15      # GSC, đơn hàng gắn nguồn: Sprint 8 (chưa có thì tầng này vắng mặt, trọng số chia lại)
+human_scale:
+  approve: 1.0        # duyệt ngay vòng đầu
+  changes: 0.6        # phải sửa rồi mới duyệt
+  reject: 0.0         # từ chối, hoặc Owner gỡ bài đã đăng
+judge:
+  max_weight: 0.15    # LLM-judge chỉ có trọng số khi đã khớp với người
+  min_samples: 50
+  min_kappa: 0.6
+  profiles: [judge, cheap]   # chọn hồ sơ có model KHÁC HỌ với model đã viết
+rubrics:
+  default:
+    items: []
+  faq:
+    content_gate: true
+    items:
+      - {key: title_len, desc: "Câu hỏi ≤ 120 ký tự", check: {type: max_len, field: title, n: 120}}
+      - {key: answer_len, desc: "Câu trả lời ≥ 60 ký tự chữ", check: {type: min_len, field: body, n: 60, plain: true}}
+      - {key: answer_short, desc: "Câu trả lời gọn (≤ 900 ký tự chữ)", check: {type: max_len, field: body, n: 900, plain: true}}
+      - {key: brand_voice, desc: "Không dùng từ ngữ giọng văn thương hiệu đã cấm", brand: body}
+  blog:
+    content_gate: true
+    items:
+      - {key: title_len, desc: "Tiêu đề ≤ 60 ký tự", check: {type: max_len, field: title, n: 60}}
+      - {key: meta_len, desc: "Meta description 50–155 ký tự", check: {type: max_len, field: meta_description, n: 155}, also: {type: min_len, field: meta_description, n: 50}}
+      - {key: body_len, desc: "Thân bài ≥ 800 ký tự chữ", check: {type: min_len, field: body, n: 800, plain: true}}
+      - {key: headings, desc: "Có tiêu đề phụ (h2)", check: {type: contains, field: body, text: "<h2"}}
+      - {key: brand_voice, desc: "Không dùng từ ngữ giọng văn thương hiệu đã cấm", brand: body}
+  seo_brief:
+    items:
+      - {key: outline, desc: "Dàn ý ≥ 3 mục", check: {type: min_items, field: outline, n: 3}}
+      - {key: evidence, desc: "≥ 50% bằng chứng kiểm chứng được (công cụ đã chạy, trí nhớ đã truy hồi)", evidence: evidence}
+      - {key: no_search_numbers, desc: "Không nêu số liệu tìm kiếm khi chưa đọc GSC", no_search_numbers: true}
+  proposal:
+    items:
+      - {key: evidence, desc: "≥ 50% bằng chứng kiểm chứng được", evidence: evidence}
+      - {key: rationale, desc: "Có lý do ≥ 40 ký tự", check: {type: min_len, field: rationale, n: 40}}

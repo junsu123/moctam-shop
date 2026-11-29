@@ -21,7 +21,7 @@ NS = uuid.UUID("6f1c2b5e-3a9d-4c7e-9b1a-5d2e8f0a7c41")
 
 
 class Criterion(BaseModel):
-    type: Literal["required_fields", "max_len", "min_len", "contains", "not_contains", "field_in", "min_items", "manual"]
+    type: Literal["required_fields", "max_len", "min_len", "contains", "not_contains", "field_in", "min_items", "items_have", "manual"]
     field: str | None = None
     fields: list[str] | None = None
     n: int | None = None
@@ -36,7 +36,7 @@ class DelegateIn(BaseModel):
     title: str = Field(min_length=3, max_length=300)
     description: str = Field(default="", max_length=4000)
     task_type: str = Field(default="generic", pattern=r"^[a-z][a-z0-9_]{1,40}$")
-    success_criteria: list[Criterion] = Field(min_length=1, max_length=10)
+    success_criteria: list[Criterion] = Field(default_factory=list, max_length=10)
     budget_usd: float = Field(gt=0, le=5)
     deadline_hours: float = Field(gt=0, le=720)
     input: dict[str, Any] = Field(default_factory=dict)
@@ -47,6 +47,12 @@ class DelegateIn(BaseModel):
         description="số thứ tự các bước task.delegate TRƯỚC trong cùng kế hoạch mà việc này phải chờ; việc này nhận kết quả của chúng",
     )
     after_tasks: list[str] = Field(default_factory=list, max_length=5, description="runtime tự điền từ `after`, không cần ghi")
+    consult: str | None = Field(
+        default=None,
+        max_length=300,
+        description="hỏi ý kiến: câu hỏi chung; các bước cùng `consult` là một phiên, mỗi agent nộp một phương án (option, rationale, "
+        "evidence); khác nhau thì Evaluation chấm bằng chứng, không rõ thì bạn quyết",
+    )
 
 
 class DelegateOut(BaseModel):
@@ -85,9 +91,18 @@ async def _delegate(ctx: ToolCtx, inp: DelegateIn) -> DelegateOut:
         raise AppError("TASK_CONTEXT_MISSING", "Chỉ giao việc được từ trong một task.", 422)
     if inp.agent not in await allowed_receivers(ctx.conn, ctx.agent_key):
         raise AppError("DELEGATE_NOT_ALLOWED", f"{ctx.agent_key} không được giao việc cho {inp.agent}.", 403)
+    if not inp.success_criteria and not inp.consult:
+        raise AppError("TASK_CONTRACT_INVALID", "Giao việc phải có tiêu chí thành công đo được (success_criteria).", 422)
     parent = await engine.get(ctx.conn, ctx.task_id, lock=True)
     after = await _check_after(ctx, inp)
     child_input, reviewer, publish_note = await _publish_rules(ctx, inp, parent)
+    criteria = [c.model_dump(exclude_none=True) for c in inp.success_criteria]
+    task_type = inp.task_type
+    if inp.consult:  # hỏi ý kiến: việc "proposal", không qua review (cấp trên so các phương án rồi quyết)
+        from app.tasks import collab
+
+        task_type, criteria = "proposal", [*collab.PROPOSAL_CRITERIA, *criteria]
+        child_input = {**child_input, "question": inp.consult}
     deadline = datetime.now(UTC) + timedelta(hours=inp.deadline_hours)
     await engine.check_child(ctx.conn, parent, inp.budget_usd, exclude=str(uuid.uuid5(NS, ctx.idempotency_key)))
     child = str(uuid.uuid5(NS, ctx.idempotency_key))
@@ -105,18 +120,23 @@ async def _delegate(ctx: ToolCtx, inp: DelegateIn) -> DelegateOut:
             "task_id": child,
             "title": inp.title,
             "description": inp.description,
-            "task_type": inp.task_type,
-            "success_criteria": [c.model_dump(exclude_none=True) for c in inp.success_criteria],
+            "task_type": task_type,
+            "success_criteria": criteria,
             "budget_usd": inp.budget_usd,
             "deadline": (min(deadline, parent["deadline"]) if parent["deadline"] else deadline).isoformat(),
             "input": child_input,
             "priority": inp.priority,
-            "requires_review": True,
-            "reviewer": reviewer,
+            "requires_review": not inp.consult,
+            "reviewer": None if inp.consult else reviewer,
             "autonomy_max": int(parent["autonomy_max"]),
             "after_tasks": after,
         },
     )
+    if inp.consult:
+        from app.tasks import collab
+
+        await collab.add_option(ctx.conn, ctx.task_id, str(parent["root_id"]), inp.consult, inp.agent, child)
+        publish_note += f' (hỏi ý kiến: "{inp.consult[:80]}")'
     txt = f"Giao cho {inp.agent}: {inp.title}" + (" (làm sau khi việc trước xong)" if after else "") + publish_note
     await engine.log_event(ctx.conn, ctx.task_id, "delegated", txt, agent=ctx.agent_key, data={"child": child, "after": after})
     return DelegateOut(task_id=child, agent=inp.agent, message_id=mid)

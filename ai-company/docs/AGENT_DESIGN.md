@@ -146,6 +146,15 @@ flowchart LR
 
 Khi có thể đo được, Growth Director được quyền đề xuất **chạy thử cả hai phương án** (A/B) thay vì chọn theo ý kiến.
 
+**Cài đặt (Sprint 4c-2, `app/tasks/collab.py`):**
+- Bất đồng phát sinh khi cấp trên **hỏi ý kiến**: các bước `task.delegate` có cùng `consult` là một phiên. Mỗi agent nộp một việc `proposal` (option, rationale, evidence), không qua review.
+- Các phương án về đủ:
+  - giống nhau → đồng thuận;
+  - khác nhau → Evaluation chấm (rubric `proposal` + tỉ lệ bằng chứng kiểm chứng được), chênh ≥ 0,2 thì chọn;
+  - không rõ → người hỏi ghi `decisions` trong kết quả (tự kiểm tra bắt buộc). Đặt `escalate` thì Director → AI CEO (việc `decision`) → Owner (yêu cầu duyệt).
+- Quyết định ghi vào episodic của mọi bên.
+- Chưa có "khác phòng" tự động: Director chỉ hỏi được trong phòng mình, nên bất đồng khác phòng chỉ phát sinh khi AI CEO hỏi; khi đó CEO quyết.
+
 ## 7. Ví dụ đầu–cuối theo SRS §6.2
 
 1. SEO Agent thấy cụm "trà gừng mật ong" có hiển thị GSC tăng nhưng CTR thấp, và chưa có bài viết. Agent gửi `task_request` cho Content Agent, kèm từ khóa, ý định tìm kiếm và dàn ý.

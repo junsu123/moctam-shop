@@ -37,16 +37,25 @@ async def _verify_audit() -> int:
 async def _sync_brains() -> int:
     from app.brain import registry
     from app.core.config import get_settings
+    from app.core.errors import AppError
+    from app.knowledge import brand
     from app.tools.gateway import sync_registry
 
     root = get_settings().brains_dir
     async with db.engine().begin() as conn:
         n = await sync_registry(conn)
         items = await registry.sync_all(conn, root, "system:startup")
+    async with db.engine().begin() as conn:
+        try:
+            bv = await brand.propose(conn, "system:startup")
+            bv_text = f"giọng văn thương hiệu {bv['version']}: " + ("đã duyệt" if bv["status"] == "approved" else "chờ Owner duyệt")
+        except AppError as e:
+            bv_text = f"giọng văn thương hiệu: lỗi {e.code}"
     await db.dispose()
     print(f"Công cụ: {n}. Bộ não ({root}):")
     for i in items:
         print(f"  {i.agent_key:<20} {i.status:<12} {i.detail}")
+    print(f"  {bv_text}")
     return 1 if any(i.status == "error" for i in items) else 0
 
 

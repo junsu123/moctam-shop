@@ -14,6 +14,7 @@ import { api, ApiError, type TaskDetail } from "@/lib/api";
 import { actorLabel, clock, usd, when } from "@/lib/format";
 import { CALL_STATUS, MSG_TYPE, NODE, VERDICT } from "@/lib/labels";
 import { useApi } from "@/lib/use-api";
+import { TaskEvaluationCard } from "@/components/evaluation";
 
 const TABS = ["tung-buoc", "ket-qua", "viec-con", "trao-doi"] as const;
 type Tab = (typeof TABS)[number];
@@ -166,6 +167,7 @@ export default function TaskPage() {
             </ol>
           </Card>
         )}
+        {tab === "ket-qua" && <TaskEvaluationCard e={d.evaluation} />}
         {tab === "ket-qua" && (
           <Card title="Kết quả">
             {t.output_data ? <Output data={t.output_data} /> : <p className="muted">Chưa có kết quả.</p>}
@@ -287,14 +289,20 @@ function Output({ data }: { data: Record<string, unknown> }) {
 
 function ReviewBox({ d, onDone }: { d: TaskDetail; onDone: () => Promise<void> }) {
   const [notes, setNotes] = useState("");
+  const [ckField, setCkField] = useState("");
+  const [ckType, setCkType] = useState<"contains" | "not_contains">("contains");
+  const [ckText, setCkText] = useState("");
   const [busy, setBusy] = useState(false);
   const toast = useToast();
+  const fields = Object.keys(d.task.output_data ?? {});
   async function send(verdict: "approve" | "request_changes" | "reject") {
     setBusy(true);
     try {
-      await api(`/tasks/${d.task.id}/review`, { method: "POST", body: { verdict, notes } });
+      const checks = ckText.trim() ? [{ type: ckType, field: ckField || null, text: ckText.trim() }] : [];
+      await api(`/tasks/${d.task.id}/review`, { method: "POST", body: { verdict, notes, checks } });
       toast(verdict === "approve" ? "Đã duyệt." : verdict === "reject" ? "Đã từ chối." : "Đã gửi góp ý, agent sẽ sửa lại.");
       setNotes("");
+      setCkText("");
       await onDone();
     } catch (x) {
       const m = msg(x);
@@ -310,6 +318,31 @@ function ReviewBox({ d, onDone }: { d: TaskDetail; onDone: () => Promise<void> }
         <span>Góp ý (bắt buộc khi yêu cầu sửa; agent ghi nhớ góp ý này cho những lần sau)</span>
         <textarea className="textarea" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={2000} />
       </label>
+      <fieldset className="form-grid">
+        <legend className="muted small">Kiểm tra tự động cho những lần sau (không bắt buộc): agent tự kiểm điều này trước khi nộp</legend>
+        <label className="field">
+          <span>Ở phần</span>
+          <select className="input" value={ckField} onChange={(e) => setCkField(e.target.value)}>
+            <option value="">Cả kết quả</option>
+            {fields.map((f) => (
+              <option key={f} value={f}>
+                {f}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>Điều kiện</span>
+          <select className="input" value={ckType} onChange={(e) => setCkType(e.target.value as "contains" | "not_contains")}>
+            <option value="contains">Phải có</option>
+            <option value="not_contains">Không được có</option>
+          </select>
+        </label>
+        <label className="field">
+          <span>Cụm từ</span>
+          <input className="input" value={ckText} onChange={(e) => setCkText(e.target.value)} maxLength={200} placeholder="vd: tên sản phẩm" />
+        </label>
+      </fieldset>
       <div className="btn-row">
         <button type="button" className="btn btn-primary" disabled={busy} onClick={() => send("approve")}>
           <Check size={16} aria-hidden="true" /> Duyệt

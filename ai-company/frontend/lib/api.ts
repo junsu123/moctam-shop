@@ -360,7 +360,27 @@ export type TaskRow = {
 
 export type TaskLog = { id: number; at: string; event: string; node: string | null; step_no: number | null; text: string; agent_key: string | null; agent_name: string | null };
 
+export type AgentEvaluation = {
+  days: number;
+  samples: number;
+  mean: number | null;
+  ci95: [number, number] | null;
+  enough: boolean;
+  human: { samples: number; verbatim: number; rate: number | null; ci95: [number, number] | null };
+  judge_agreement: { samples: number; kappa: number | null; weight: number };
+  recent: { id: string; task_id: string; task_type: string; outcome: string; score: number | string | null; human_verdict: string | null; scored_at: string | null; title: string; gate_failed: boolean | null }[];
+};
+
+export type TaskEvaluation = {
+  status: "pending" | "scored";
+  score: number | null;
+  human_verdict: string | null;
+  breakdown: { gate_failed?: boolean; layers?: Record<string, { score: number; weight: number }> };
+  results: { evaluator: string; score: number | string | null; weight: number | string; details: Record<string, unknown>; evaluator_model_id: string | null }[];
+};
+
 export type TaskDetail = {
+  evaluation: TaskEvaluation | null;
   task: TaskRow & {
     description: string;
     input_data: Record<string, unknown>;

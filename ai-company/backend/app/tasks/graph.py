@@ -39,6 +39,8 @@ def build(checkpointer: Any) -> Any:
         ("policy", runtime.node_policy),
         ("act", runtime.node_act),
         ("wait_children", runtime.node_wait_children),
+        ("resolve", runtime.node_resolve),
+        ("decide", runtime.node_decide),
         ("compose", runtime.node_compose),
         ("verify", runtime.node_verify),
         ("route", runtime.node_route),
@@ -56,9 +58,11 @@ def build(checkpointer: Any) -> Any:
     g.add_edge("plan", "policy")
     g.add_conditional_edges("policy", runtime.after_policy, ["plan", "act", "verify", "reflect"])
     g.add_conditional_edges("act", runtime.after_act, ["act", "wait_children", "compose", "reflect"])
-    g.add_edge("wait_children", "compose")
+    g.add_edge("wait_children", "resolve")
+    g.add_edge("resolve", "compose")
     g.add_edge("compose", "verify")
-    g.add_conditional_edges("verify", runtime.after_verify, ["plan", "route", "reflect"])
+    g.add_conditional_edges("verify", runtime.after_verify, ["plan", "compose", "decide", "route", "reflect"])
+    g.add_conditional_edges("decide", runtime.after_decide, ["wait_children", "request_approval", "route"])
     g.add_conditional_edges("route", runtime.after_route, ["request_review", "publish", "request_approval", "reflect"])
     g.add_conditional_edges("publish", runtime.after_publish, ["route", "reflect"])
     g.add_edge("request_review", "await_review")

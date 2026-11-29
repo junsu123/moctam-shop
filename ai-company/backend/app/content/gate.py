@@ -167,12 +167,57 @@ def check(
     for topic, words in cfg.owner_topics.items():
         if topic not in r.topics and any(_has(low, folded, w) for w in words):
             r.topics.append(topic)
+    r.blocked += label_mismatches(deaccent(low), catalog, product_ids)
     on_site = [str(f.get("question") or "") for f in (catalog or {}).get("published_faqs") or []] if kind == "faq" else []
     on_site += [str(b.get("title") or "") for b in (catalog or {}).get("published_blogs") or []] if kind == "blog" else []
     dup = next((x for x in [*on_site, *(existing or [])] if similar_title(title, x)), None)
     if dup:
         r.blocked.append(f'trùng bài đã có: "{dup[:120]}"')
     return r
+
+
+PCT_RE = re.compile(r"([^,.;:%()]+?)\s*(\d+(?:[.,]\d+)?)\s*%")
+PACK_RE = re.compile(r"(?<![a-z0-9])(hop|tui|hu)\s+(\d+)\s*(tui|goi|gram|gr|g|kg|ml)(?![a-z0-9])")
+UNIT = {"gram": "g", "gr": "g"}
+PACK_NAME = {"hop": "hộp", "tui": "túi", "hu": "hũ", "goi": "gói"}
+
+
+def deaccent(text: str) -> str:
+    """Bỏ dấu tiếng Việt nhưng GIỮ dấu câu và ký hiệu (%, x): để đọc số liệu trên nhãn."""
+    t = unicodedata.normalize("NFD", text.lower().replace("đ", "d"))
+    return re.sub(r"\s+", " ", "".join(ch for ch in t if unicodedata.category(ch) != "Mn"))
+
+
+def _packs(text: str) -> set[tuple[str, int, str]]:
+    return {(m.group(1), int(m.group(2)), UNIT.get(m.group(3), m.group(3))) for m in PACK_RE.finditer(text)}
+
+
+def label_mismatches(folded: str, catalog: dict[str, Any] | None, product_ids: list[int] | None) -> list[str]:
+    """Đối chiếu với NHÃN trên website (4c-2): % thành phần nêu trong bài phải đúng nhãn; quy cách (hộp/túi/hũ + số + đơn vị)
+    phải là một quy cách đang bán. Chưa có danh mục thì bỏ qua (giá vẫn bị chặn ở trên)."""
+    if not catalog:
+        return []
+    prods = [p for p in catalog.get("products") or [] if not product_ids or int(p.get("id") or 0) in product_ids]
+    out: list[str] = []
+    for p in prods if product_ids else []:  # % thành phần chỉ so khi bài gắn sản phẩm (tránh nhầm giữa các sản phẩm)
+        for m in PCT_RE.finditer(str(p.get("ingredients") or "")):
+            words = re.findall(r"[a-z0-9]+", deaccent(m.group(1)))
+            name = " ".join(m.group(1).split()[:2])
+            key, rest = " ".join(words[:2]), words[2:]
+            want = float(m.group(2).replace(",", "."))
+            if not key:
+                continue
+            gap = "(?:[\\s:,\\-]|" + "|".join(re.escape(w) for w in [*rest, "chiem", "khoang", "la", "gan", "toi", "co"]) + ")*?"
+            k = r"(?<![a-z0-9])" + re.escape(key) + r"(?![a-z0-9])"
+            near = re.compile(k + gap + r"(\d+(?:[.,]\d+)?)\s*%|(\d+(?:[.,]\d+)?)\s*%\s{0,2}" + k)
+            for n in near.finditer(folded):
+                got = float((n.group(1) or n.group(2)).replace(",", "."))
+                if got != want:
+                    out.append(f"thành phần không khớp nhãn: {name} {got:g}% (nhãn ghi {want:g}%)")
+    sold = set().union(*[_packs(deaccent(str(s.get("variant_label") or ""))) for p in prods for s in p.get("skus") or []] or [set()])
+    for pk in sorted(_packs(folded) - sold) if sold else []:  # website chưa ghi quy cách thì không đối chiếu được
+        out.append(f"quy cách không có trên website: {PACK_NAME.get(pk[0], pk[0])} {pk[1]} {PACK_NAME.get(pk[2], pk[2])}")
+    return sorted(set(out))
 
 
 def similar_title(a: str, b: str) -> bool:

@@ -243,6 +243,13 @@ Nguyên tắc: **người làm không tự chấm việc mình làm**. Evaluatio
 
 KPI của agent được tính từ các tầng trên, không từ báo cáo tự khai của agent. Dashboard hiển thị cả số mẫu và khoảng tin cậy, để không ai kết luận từ 3 mẫu.
 
+**Cài đặt bản đầu (Sprint 4c-2, `app/evaluation/`):**
+- Rubric theo **loại việc** trong `app/evaluation/rules.yaml` (có `version`).
+- Trọng số: người 0,6 · tất định 0,25 · kinh doanh 0,15. Tầng nào vắng thì chia lại; trượt cổng tất định thì điểm = 0.
+- "Phản hồi người" chỉ tính Owner (review, duyệt kết quả, gỡ bài, góp ý). Review của agent cấp trên được ghi lại nhưng **không** tính điểm.
+- LLM-judge chọn hồ sơ model có nhà cung cấp khác với model đã viết (`judge` rồi `cheap`). Trọng số 0 tới khi ≥ 50 mẫu và kappa ≥ 0,6, sau đó 0,15.
+- Bằng chứng chỉ tính khi kiểm chứng được: công cụ chính việc đó đã chạy, `memory_id` việc đó đã truy hồi. URL nửa điểm.
+
 ## 9. Phiên bản bộ não (SRS §4.5)
 
 - Mỗi thành phần có semver riêng (`brain`, `prompt`, `knowledge`, `skill`). Mỗi lần đổi ghi `agent_versions` gồm:

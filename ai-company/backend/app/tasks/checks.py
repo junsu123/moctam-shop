@@ -99,6 +99,17 @@ def check(output: dict[str, Any], criteria: list[Any], inputs: dict[str, Any] | 
         elif t == "field_in":
             if v not in (c.get("values") or []):
                 problems.append(f"'{f}' phải là một trong {c.get('values')}")
+        elif t == "items_have":  # mỗi mục của danh sách phải có đủ trường (vd mỗi lead có source_url)
+            need = c.get("fields") or []
+            bad = [
+                i
+                for i, x in enumerate(v if isinstance(v, list) else [])
+                if not isinstance(x, dict) or any(x.get(k) in (None, "") for k in need)
+            ]
+            if not isinstance(v, list):
+                problems.append(f"'{f}' phải là danh sách")
+            elif bad:
+                problems.append(f"'{f}': {len(bad)} mục thiếu {', '.join(need)} (mục {', '.join(str(i + 1) for i in bad[:5])})")
         elif t == "min_items":
             if not isinstance(v, list) or len(v) < int(c.get("n") or 0):
                 problems.append(f"'{f}' cần ít nhất {c.get('n')} mục")

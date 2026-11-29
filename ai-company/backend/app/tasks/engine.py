@@ -435,6 +435,7 @@ async def fail(conn: AsyncConnection, task_id: str, code: str, message: str, *, 
     else:
         from app.tasks import bus
 
+        await _experience(conn, t, "failed")
         boss = await _manager(conn, t)
         await bus.send(
             conn,
@@ -452,6 +453,7 @@ async def fail(conn: AsyncConnection, task_id: str, code: str, message: str, *, 
 async def complete(conn: AsyncConnection, task_id: str, output: dict[str, Any], summary: str, *, actor: str) -> dict[str, Any]:
     t = await transition(conn, task_id, "COMPLETED", actor=actor, fields={"output_data": output, "result_summary": summary[:1000]})
     await audit.record(conn, actor, "task.completed", f"task:{task_id}", {"title": t["title"][:200]})
+    await _experience(conn, t, "completed")
     await _parent_maybe_ready(conn, t)
     return t
 
@@ -468,7 +470,8 @@ async def cancel(conn: AsyncConnection, task_id: str, *, actor: str, reason: str
         )
     ]
     for i in ids:
-        await transition(conn, i, "CANCELLED", actor=actor, reason=reason if i == task_id else "task cha bị hủy")
+        ct = await transition(conn, i, "CANCELLED", actor=actor, reason=reason if i == task_id else "task cha bị hủy")
+        await _experience(conn, ct, "cancelled")
         await db.execute(
             conn,
             "UPDATE approvals SET status = 'cancelled', decided_at = now(), decided_by = :a WHERE status = 'pending' AND ("
@@ -499,6 +502,18 @@ async def retry(conn: AsyncConnection, task_id: str, *, actor: str) -> dict[str,
     await promote(conn, task_id)
     await kick()
     return t
+
+
+async def _experience(conn: AsyncConnection, t: dict[str, Any], outcome: str) -> None:
+    """Mở bản ghi kinh nghiệm cho Evaluation Service chấm (BRAIN_SPEC §8). Việc chưa làm ra gì (bị hủy theo cha, lỗi hạ tầng)
+    thì không tính vào KPI của agent; tự kiểm tra trượt hết lượt thì có tính."""
+    if t["task_type"] == "review":
+        return
+    if not t["output_data"] and not (outcome == "failed" and t["error_code"] == "SELF_CHECK_FAILED"):
+        return
+    from app.evaluation import service as evaluation
+
+    await evaluation.open_record(conn, t, outcome)
 
 
 async def _manager(conn: AsyncConnection, t: dict[str, Any]) -> str:

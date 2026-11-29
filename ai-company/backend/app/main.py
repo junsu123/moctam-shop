@@ -9,6 +9,7 @@ from app.api.v1 import agents, auth, control, health, memory, publishing, tasks,
 from app.core import errors, telemetry
 from app.core.config import get_settings
 from app.core.logging import setup_logging
+from app.knowledge import brand  # noqa: F401 — duyệt giọng văn thương hiệu
 from app.tasks import hooks  # noqa: F401 — duyệt/từ chối đánh thức task đang chờ
 
 

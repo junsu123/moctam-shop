@@ -7,9 +7,9 @@ Sprint 4 lớn nhất kế hoạch (L+), chia làm nhiều phần, mỗi phần 
 | **4a** | Task Engine, Message Bus, đồ thị nhận thức LangGraph, worker, đối soát, lịch tự động, trang Việc, văn phòng trực tiếp | **xong** (PR #12) |
 | **4b** | Website thêm API xuất bản/gỡ bài, Content Gate, hàng chờ + lịch đăng 3 giai đoạn, nút Telegram có chữ ký, trang Xuất bản | **xong** (PR #13) |
 | **4c-1** | Lát cắt dọc Owner → CEO → Giám đốc Marketing → SEO rồi Nội dung **trên dữ liệu thật** của website → xuất bản → học từ phản hồi (IT-ORCH-02) | **xong** (PR này) |
-| 4c-2 | Giải quyết bất đồng (IT-A2A-03), Evaluation bản đầu, bản giọng văn thương hiệu, AC-BRAIN-01 cho SEO và Nội dung, IT-ORCH-01 | chưa làm |
+| **4c-2** | Giải quyết bất đồng (IT-A2A-03), Evaluation bản đầu, bản giọng văn thương hiệu, AC-BRAIN-01 cho SEO và Nội dung, IT-ORCH-01 | **xong** (PR #15) |
 
-Báo cáo này được bổ sung sau mỗi phần; phần tổng kết Sprint viết khi xong 4c.
+Báo cáo này được bổ sung sau mỗi phần; phần tổng kết Sprint ở cuối tệp.
 
 ## Phần 4a: bộ máy chạy việc (27–28/11/2026)
 
@@ -309,14 +309,132 @@ IT-ORCH-02 với **website thật** (PHP + MariaDB 10.11, dữ liệu seed 16 s�
 
 - Trợ lý chat của website trả lời nhầm câu FAQ cho câu hỏi khác. Ví dụ "Cà phê phin giấy dùng với máy pha được không?" nhận câu trả lời của FAQ "Cà phê có tẩm ướp hương liệu không?". Câu đó vì vậy cũng không vào danh sách "chưa có câu trả lời" cho SEO. Đã ghi câu hỏi cho Owner (Q-W3).
 
-### Việc còn lại của Sprint 4
+## Phần 4c-2: chấm điểm độc lập, giải quyết bất đồng, giọng văn thương hiệu, AC-BRAIN-01 (29/11/2026)
 
-- 4c-2:
-  - giải quyết bất đồng (IT-A2A-03);
-  - Evaluation bản đầu;
-  - bản giọng văn thương hiệu để Owner duyệt;
-  - AC-BRAIN-01 cho SEO và Nội dung;
-  - IT-ORCH-01 (CEO → Giám đốc Kinh doanh, cần `web.search`);
-  - đối chiếu thành phần/quy cách khi website có dữ liệu có cấu trúc.
+Sau phần này:
+- mỗi việc agent làm xong được **chấm điểm độc lập** (agent không tự chấm). Anh/chị xem điểm của từng agent ở tab **Đánh giá**, luôn kèm số mẫu và khoảng tin cậy;
+- khi hai agent đưa ý kiến khác nhau, hệ thống chọn theo **bằng chứng kiểm chứng được**; không rõ thì Giám đốc quyết, rồi tới AI CEO, rồi tới anh/chị;
+- **giọng văn thương hiệu** do Claude soạn nằm ở trang **Phê duyệt**. Anh/chị đọc toàn văn và duyệt một lần, từ đó mọi agent viết theo và bị chấm theo nó;
+- đã chứng minh agent **học từ góp ý của anh/chị qua khởi động lại** (AC-BRAIN-01) cho SEO và Nội dung.
+
+### Đã xong (kèm bằng chứng)
+
+**Evaluation Service bản đầu** (`app/evaluation/`, migration `0007_evaluation`)
+- Việc kết thúc (trừ việc review) có một `experience_records`, mở trong cùng giao dịch với lúc việc xong. Không tính vào KPI của agent: việc chưa làm ra gì (bị hủy theo việc cha, lỗi hạ tầng).
+- Worker chấm mỗi 15 giây, theo 4 tầng (BRAIN_SPEC §8), mỗi tầng một dòng `evaluation_results`:
+  1. **Tất định** (`rules.yaml` có phiên bản):
+     - *cổng chặn*: tiêu chí thành công của việc + lỗi chặn của Content Gate. Trượt cổng thì điểm cả việc **= 0**;
+     - *mục mềm* theo loại việc: độ dài tiêu đề/meta/thân bài, có tiêu đề phụ, không dùng từ giọng văn đã cấm, bằng chứng kiểm chứng được, không nêu số lượt tìm kiếm khi chưa đọc Search Console.
+  2. **Người**: anh/chị duyệt ngay = 1; sửa rồi duyệt hoặc góp ý bài đã đăng = 0,6; từ chối hoặc gỡ bài = 0. Review của agent cấp trên **không** tính là phản hồi người (chỉ ghi để xem).
+  3. **Kinh doanh** (GSC, đơn hàng gắn nguồn): chưa có, tầng vắng mặt và trọng số chia lại. Sprint 8.
+  4. **Giám khảo AI khác họ**: bài do Claude viết thì model OpenAI chấm, và ngược lại. Hồ sơ dự phòng rơi về cùng họ thì kết quả bỏ. Trọng số **0** cho tới khi khớp với anh/chị (≥ 50 mẫu, kappa ≥ 0,6), sau đó 15%.
+- "Bằng chứng kiểm chứng được" nghĩa là:
+  - `tool:<công cụ>` mà **chính việc đó** đã chạy thành công;
+  - hoặc `memory_id` mà việc đó đã truy hồi (theo `memory_access_log`);
+  - URL tính nửa điểm; câu tự khai không tính.
+- Phản hồi đến muộn (gỡ bài, góp ý trên Telegram) → chấm lại việc đó. Đầu ra không đổi thì không gọi giám khảo lần nữa.
+- API `GET /agents/{key}/evaluation`: điểm trung bình + khoảng tin cậy 95%, tỉ lệ duyệt nguyên văn + khoảng Wilson, độ khớp giám khảo, 20 việc gần nhất. Trang một việc có ô **Đánh giá độc lập** (từng tầng, từng mục đạt/chưa đạt).
+
+**Giải quyết bất đồng** (`app/tasks/collab.py`, IT-A2A-03)
+- Cấp trên **hỏi ý kiến** bằng `task.delegate` có `consult: "<câu hỏi>"`. Mỗi agent nộp một phương án (`proposal`: option, rationale, evidence). Việc này không qua review. Không cần sửa bộ não vì dùng quyền `task.delegate` sẵn có.
+- Các phương án về đủ (nút `resolve` của đồ thị):
+  - giống nhau → đồng thuận;
+  - khác nhau → Evaluation chấm từng phương án (rubric `proposal` + tỉ lệ bằng chứng kiểm chứng được), chênh ≥ 0,2 thì tự chọn;
+  - không rõ → người hỏi phải ghi `decisions` trong kết quả. Thiếu thì tự kiểm tra bắt và **soạn lại** (không giao việc lại).
+- Leo thang (nút `decide`):
+  - Giám đốc đặt `escalate` → AI CEO nhận một việc `decision`, Giám đốc chờ rồi soạn lại theo quyết định của CEO;
+  - CEO đặt `escalate` → anh/chị duyệt trên Phê duyệt/Telegram. Duyệt = đồng ý đề nghị; Từ chối = không chọn phương án nào.
+- Quyết định, lý do và ai quyết ghi vào `collaboration_sessions` và vào **trí nhớ trải nghiệm riêng của mọi bên** (người đề xuất, người quyết, người hỏi).
+- Sửa kèm: việc đã có kết quả việc con mà tự kiểm tra trượt thì **soạn lại**, không quay về lập kế hoạch. Trước đây có thể giao việc con lần nữa.
+
+**Giọng văn thương hiệu** (Q-O3; `brains/_shared/brand_voice.yaml`, `app/knowledge/brand.py`)
+- Claude soạn bản 1.0.0 dựa trên giọng website hiện có (FAQ xưng "bạn", mô tả ngắn, nói thẳng), tính cách agent Nội dung và luật Content Gate. Gồm:
+  - tính cách, xưng hô, nhịp câu;
+  - nên / không nên;
+  - 16 cụm từ không dùng, cách thay thế;
+  - quy ước theo kênh (FAQ, blog, Facebook, Zalo);
+  - 3 ví dụ trước/sau.
+- Lệnh `sync-brains` lúc khởi động (và nút "Đọc lại thư mục bộ não") đưa bản này vào hàng chờ duyệt (hạn 14 ngày). Trang Phê duyệt hiện **toàn văn**, Telegram có nút Duyệt/Từ chối. Bản đã duyệt không bị hỏi lại; sửa tệp và tăng `version` thì hỏi lại.
+- Duyệt xong:
+  - cài đặt `brand_voice`;
+  - kiến thức chung (company, `category: brand`, thay bản cũ).
+- Từ đó phòng Marketing, phòng Kinh doanh và mọi việc FAQ/blog có phần giọng văn trong prompt. Evaluation trừ điểm khi dùng từ đã cấm. Chưa duyệt thì không áp dụng.
+
+**AC-BRAIN-01 cho SEO và Nội dung** (`tests/test_ac_brain.py`, bản model giả)
+- Owner review giờ ghi được **kiểm tra tự động cho những lần sau** (ô "Phải có / Không được có … ở phần …" trong khung review). Góp ý kèm từ chối cũng thành bài học có kiểm tra (trước đây chỉ góp ý "yêu cầu sửa").
+- Kết quả từng bước ghi ở `docs/KET-QUA-NGHIEM-THU-AI-COMPANY.md`.
+
+**IT-ORCH-01 "Tìm khách sỉ"** (`test_orchestration.py`)
+- Chuỗi:
+  1. Owner giao mục tiêu (cần duyệt).
+  2. AI CEO giao Data Analyst lập tiêu chí, rồi giao Giám đốc Kinh doanh (`after`).
+  3. Giám đốc Kinh doanh giao Sales Intelligence tìm trên web.
+  4. Review từng cấp.
+  5. CEO báo cáo và **chờ anh/chị duyệt trước khi liên hệ**.
+- Data Analyst gọi `site.aggregates`, nhận `NOT_CONFIGURED` và ghi rõ là thiếu dữ liệu, không bịa số.
+- Tiêu chí mới `items_have` (vd mỗi khách sỉ phải có `source_url`): dòng thiếu nguồn bị bắt trước khi nộp.
+- Tìm kiếm web chưa có tích hợp: test thay bằng kết quả cố định, chỉ trong `tests/`.
+
+**Content Gate đối chiếu nhãn website**
+- % thành phần nêu trong bài phải đúng nhãn, vd "gừng sẻ 80%" trong khi nhãn ghi 70% → chặn.
+- Quy cách "hộp/túi/hũ + số + đơn vị" phải là quy cách đang bán, vd "hộp 30 túi" trong khi website chỉ có hộp 20 túi → chặn.
+- Website chưa ghi quy cách thì không đối chiếu được, nên không chặn.
+
+**Sửa lỗi cũ phát hiện khi làm phần này**
+- Bấm **Duyệt trên Telegram** cho việc đang chờ duyệt: tiến trình Telegram chưa nạp phần nối phê duyệt với việc, nên việc không được đánh thức. Đã nạp. Thêm lưới an toàn: job đối soát 5 phút đánh thức việc `WAITING_APPROVAL` mà yêu cầu duyệt đã có kết quả.
+- Trang Phê duyệt hiện "task_output" thô cho loại "Kết quả việc": đã có nhãn tiếng Việt.
+
+### Kiểm chứng
+
+| Bộ test | Đạt |
+|---|---|
+| `test_evaluation.py`: UT-EVAL-01…05, giám khảo khác họ, giọng văn (soạn → duyệt → áp dụng đúng phòng), lưới an toàn đánh thức | 8 |
+| `test_ac_brain.py`: AC-BRAIN-01 cho `content_agent` và `seo_agent` | 2 |
+| `test_collab.py`: IT-A2A-03 (Evaluation chọn; Giám đốc quyết; leo thang CEO; leo thang Owner) | 4 |
+| `test_orchestration.py`: IT-ORCH-01, đối chiếu nhãn | 2 |
+
+- Toàn bộ backend: **193 test đạt** khi có website thật (không có website thật: 191 đạt, 2 bỏ qua). ruff, ruff format, mypy strict đều sạch. Frontend: tsc, eslint, build đạt. Migration `0007` lên/xuống/lên đạt.
+- **E2E đạt**, thêm các bước:
+  1. Phê duyệt có 2 việc chờ: thí nghiệm A/B và giọng văn thương hiệu (toàn văn hiển thị).
+  2. Owner duyệt giọng văn trước khi giao mục tiêu.
+  3. Mục tiêu xong → tab **Đánh giá** của Nội dung có điểm của bài blog vừa viết.
+- RAM: không thêm dịch vụ. Worker chạy thêm vòng chấm điểm mỗi 15 giây; không có việc chờ chấm thì không gọi model.
+
+### Lệch so với kế hoạch (ghi trung thực)
+
+| Kế hoạch | Thực tế | Lý do |
+|---|---|---|
+| `evaluation_rules.yaml` riêng từng agent | Một `app/evaluation/rules.yaml` theo **loại việc**, có phiên bản | KPI trong `evaluation/performance.yaml` của từng agent được tính từ các bản ghi này. Rubric theo loại việc dùng chung cho mọi agent làm cùng loại việc |
+| Giọng văn thương hiệu là `shared_knowledge` loại `policy` (DECISIONS Q-O3) | Kiến thức chung `category: brand` + cài đặt `brand_voice` | Cài đặt cho prompt và rubric đọc nhanh, không cần truy hồi. Kiến thức chung để agent truy hồi được |
+| AC-BRAIN-01 bản model thật chạy hằng đêm | Chưa có | Cần khóa API thật của Owner. Sẽ làm khi Owner chạy thử 1 tuần |
+| IT-ORCH-01: Giám đốc Kinh doanh giao cả SI và DA | CEO giao DA, rồi giao Giám đốc Kinh doanh sau đó (`after`); Giám đốc Kinh doanh giao SI | DA thuộc phòng Công nghệ & Dữ liệu; Giám đốc Kinh doanh không được giao khác phòng (AGENT_DESIGN §5) |
+| Bảng `agent_conversations` (Sprint 4c) | Chưa tạo | Dùng cho chat agent / chat công ty ở Control Center (Sprint 8). Chưa có màn hình nào cần |
+
+## Tổng kết Sprint 4
+
+| Tiêu chí thoát (IMPLEMENTATION_PLAN §3) | Kết quả |
+|---|---|
+| IT-ORCH-01/02 | đạt (IT-ORCH-02 trên website thật) |
+| IT-REC-*, IT-LG-*, IT-A2A-01…04 | đạt |
+| IT-PUB-01…07, WEB-AT-09' | đạt |
+| AC-BRAIN-01 cho SEO và Nội dung | đạt (bản model giả, trong CI) |
+| Số liệu chi phí thật cho 1 tuần chạy thử | **chưa có**: cần anh/chị chạy trên máy với khóa API thật |
+
+Đếm theo đồ thị, một mục tiêu như ở 4c-1 cần khoảng 14–16 lời gọi model:
+- CEO 3 (lập kế hoạch, review Giám đốc, báo cáo);
+- Giám đốc 4 (lập kế hoạch, review SEO, review bài, tổng hợp);
+- SEO 2;
+- Nội dung 2–4 (thêm 2 nếu phải sửa một vòng);
+- Content Gate 1;
+- giám khảo 2 (dàn ý SEO và bài blog).
+
+Với hồ sơ model hiện tại (Sonnet viết, GPT mini chấm), con số này chỉ là ước lượng. Cần đo bằng một tuần chạy thật.
+
+### Việc chuyển sang sau Sprint 4
+
+- Số liệu chi phí 1 tuần: anh/chị chạy trên máy với khóa API thật. Tab Đánh giá và Cài đặt → Ngân sách hiện số liệu.
+- AC-BRAIN-01 bản model thật (eval hằng đêm có ngân sách): làm cùng lúc chạy thử.
 - Giờ vàng riêng của xưởng: Data Analyst tính lại sau 4 tuần chạy thật (ADR-16).
-- Số liệu chi phí 1 tuần chạy thử: cần Owner chạy trên máy với khóa API thật, sau 4c-2. Ước tính theo bảng giá của Model Gateway: một mục tiêu như trên tốn khoảng 13 lời gọi model (CEO 2, Giám đốc 4 gồm review, SEO 2, Nội dung 4 gồm sửa một vòng, Content Gate 1). Cần đo thật.
+- Đọc `/api/sync/feedback` (nhân viên duyệt/sửa bản nháp trên website) làm tín hiệu người cho Evaluation: Sprint 5 (Learning Engine).
+- Tầng kinh doanh của Evaluation (GSC, GA4): Sprint 8.
+- Q-W3 (trợ lý chat website trả lời nhầm FAQ): chờ anh/chị quyết, sửa trong PR riêng của `web/`.

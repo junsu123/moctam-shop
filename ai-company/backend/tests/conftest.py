@@ -34,6 +34,9 @@ PROFILES = _seed_profiles()
 
 # Bảng có dữ liệu do người dùng/hệ thống sinh ra (xóa giữa các test); bảng cấu hình (agents, registry) giữ nguyên
 RESET_TABLES = [
+    "evaluation_results",
+    "experience_records",
+    "collaboration_sessions",
     "telegram_buttons",
     "telegram_prompts",
     "publish_queue",

@@ -86,6 +86,18 @@ async def agent_detail(key: str, conn: AsyncConnection = Depends(db.get_db), cur
     }
 
 
+@router.get("/agents/{key}/evaluation")
+async def agent_evaluation(
+    key: str, days: int = 90, conn: AsyncConnection = Depends(db.get_db), cur: security.Current = Viewer
+) -> dict[str, Any]:
+    """KPI từ Evaluation Service (BRAIN_SPEC §8): điểm trung bình, số mẫu, khoảng tin cậy 95%, tỉ lệ Owner duyệt nguyên văn."""
+    from app.evaluation import service as evaluation
+
+    if await db.scalar(conn, "SELECT 1 FROM agents WHERE agent_key = :a", {"a": key}) is None:
+        raise AppError("AGENT_NOT_FOUND", f"Không có agent {key}.", 404)
+    return await evaluation.summary(conn, key, max(7, min(days, 365)))
+
+
 @router.get("/agents/{key}/brains")
 async def brain_versions(key: str, conn: AsyncConnection = Depends(db.get_db), cur: security.Current = Viewer) -> list[dict[str, Any]]:
     await _agent(conn, key)
@@ -159,8 +171,20 @@ async def brain_rollback(
 @router.post("/brains/sync")
 async def brains_sync(conn: AsyncConnection = Depends(db.get_db), cur: security.Current = Owner) -> list[dict[str, Any]]:
     """Đọc lại thư mục brains/. Bản mới chỉ thành bản nháp chờ duyệt; không có gì được kích hoạt tự động (trừ lần nạp đầu)."""
+    from app.knowledge import brand
+
     await sync_registry(conn)
     items = await registry.sync_all(conn, get_settings().brains_dir, cur.actor)
+    try:  # giọng văn thương hiệu trong brains/_shared: bản mới thì vào hàng chờ duyệt
+        bv = await brand.propose(conn, cur.actor)
+        label = "đã duyệt" if bv["status"] == "approved" else "chờ anh/chị duyệt"
+        items.append(
+            registry.SyncItem(
+                "brand_voice", "unchanged" if bv["status"] == "approved" else "pending", f"Giọng văn {bv['version']}: {label}"
+            )
+        )
+    except AppError as e:
+        items.append(registry.SyncItem("brand_voice", "error", e.message))
     return [i.__dict__ for i in items]
 
 

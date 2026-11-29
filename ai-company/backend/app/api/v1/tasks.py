@@ -167,8 +167,11 @@ async def task_detail(task_id: str, conn: AsyncConnection = Depends(db.get_db), 
     parent = None
     if t["parent_id"]:
         parent = await db.one(conn, "SELECT id, title, assigned_agent, status FROM tasks WHERE id = :p", {"p": t["parent_id"]})
+    from app.evaluation import service as evaluation
+
     return {
         "task": dict(t),
+        "evaluation": await evaluation.for_task(conn, str(t["id"])),
         "parent": dict(parent) if parent else None,
         "logs": logs,
         "children": children,
@@ -262,9 +265,18 @@ async def task_retry(task_id: str, conn: AsyncConnection = Depends(db.get_db), c
     return {"status": t["status"]}
 
 
+class OwnerCheck(BaseModel):
+    """Kiểm tra tất định đi kèm góp ý của Owner: lần sau agent tự kiểm trước khi nộp (AC-BRAIN-01 bước 3c)."""
+
+    type: Literal["contains", "not_contains"]
+    field: str | None = Field(default=None, pattern=r"^[a-z_][a-z0-9_.]{0,60}$")
+    text: str = Field(min_length=1, max_length=200)
+
+
 class ReviewIn(BaseModel):
     verdict: Literal["approve", "request_changes", "reject"]
     notes: str = Field(default="", max_length=2000)
+    checks: list[OwnerCheck] = Field(default_factory=list, max_length=5)
 
 
 @router.post("/tasks/{task_id}/review")
@@ -279,7 +291,8 @@ async def task_review(
     if body.verdict == "request_changes" and len(body.notes.strip()) < 5:
         raise AppError("REVIEW_NOTES_REQUIRED", "Yêu cầu sửa thì ghi rõ cần sửa gì.", 422)
     rnd = int(await db.scalar(conn, "SELECT coalesce(max(round), 0) + 1 FROM task_reviews WHERE task_id = :t", {"t": t["id"]}) or 1)
-    await runtime.record_review(conn, task_id, rnd, cur.actor, body.verdict, body.notes.strip())
+    checks = [c.model_dump(exclude_none=True) | {"description": f"góp ý của Owner: {body.notes.strip()[:120]}"} for c in body.checks]
+    await runtime.record_review(conn, task_id, rnd, cur.actor, body.verdict, body.notes.strip(), {"checks": checks})
     await audit.record(conn, cur.actor, "task.reviewed", f"task:{task_id}", {"verdict": body.verdict, "round": rnd})
     return {"round": rnd}
 

@@ -29,14 +29,14 @@
 | UT-TASK-01…12 | Mọi chuyển trạng thái hợp lệ và không hợp lệ; retry giãn cách; timeout; khóa chống trùng; phụ thuộc có chu trình bị từ chối; độ sâu/số nhánh tối đa; ngân sách task con ≤ task cha; hủy lan xuống task con |
 | UT-MGW-01…08 | Định tuyến theo hồ sơ; dự phòng khi 429/5xx; đếm chi phí đúng công thức; trần ngân sách; kiểm đầu ra có cấu trúc và tự sửa (tối đa 1 lần); che dữ liệu cá nhân; chặn khi còn dữ liệu cá nhân với nhà cung cấp `may_receive_pii=false` |
 | UT-TOOL-01…06 | Kiểm schema vào/ra; timeout; retry theo chính sách; ghi `tool_invocations` + audit; chạy lại cùng khóa chống trùng không tạo tác động thứ hai |
-| UT-EVAL-01…05 | Rubric tất định; quy đổi phản hồi người (1 / 0,6 / 0); LLM-judge bị giới hạn trọng số khi độ khớp với người thấp |
+| UT-EVAL-01…05 | Rubric tất định; quy đổi phản hồi người (1 / 0,6 / 0); LLM-judge bị giới hạn trọng số khi độ khớp với người thấp. Đã có ở Sprint 4c-2 (`test_evaluation.py`): cổng chặn + mục mềm; thang người, gỡ bài, review của agent không tính; trọng số giám khảo theo kappa; bằng chứng kiểm chứng được; KPI có số mẫu và khoảng tin cậy |
 
 ## 3. Integration test
 
 | Mã | Nội dung |
 |---|---|
-| IT-A2A-01…04 | Message bus: outbox giao ít nhất một lần, nhận trùng được bỏ qua; luồng `task_request → task_response`; `knowledge_sharing` vào hộp ứng viên, không ghi thẳng |
-| IT-ORCH-01 | Kịch bản SRS §12.7 "Tìm 100 khách sỉ" với model giả: CEO → Sales Director → SI + DA → review → báo cáo Owner + yêu cầu duyệt "liên hệ" |
+| IT-A2A-01…04 | Message bus: outbox giao ít nhất một lần, nhận trùng được bỏ qua; luồng `task_request → task_response`; `knowledge_sharing` vào hộp ứng viên, không ghi thẳng. IT-A2A-03 (`test_collab.py`): giải quyết bất đồng theo AGENT_DESIGN §6 (Evaluation chọn / Director quyết / leo thang CEO / Owner) |
+| IT-ORCH-01 | Kịch bản SRS §12.7 "Tìm 100 khách sỉ" với model giả: CEO → Sales Director → SI + DA → review → báo cáo Owner + yêu cầu duyệt "liên hệ". **Bản 4c-2**: CEO → DA (tiêu chí) rồi Sales Director (`after`) → SI (tìm web, test thay kết quả) → review → Owner duyệt trước khi liên hệ |
 | IT-ORCH-02 | Kịch bản SRS §6.2 SEO → Content → Creative → CRO → SEO → Director → bản nháp lên website **thật** (PHP + MariaDB) → feedback → experience_record. **Bản 4c-1** (`test_orchestration.py`): Owner giao mục tiêu → CEO → Giám đốc Marketing → SEO (catalog + câu khách hỏi thật) → Nội dung (`after`) → Giám đốc review 2 vòng → lịch đăng → **đăng lên website thật** → Owner gỡ → bài học. Creative và CRO thêm vào chuỗi khi có công cụ tạo ảnh (Q-I6) và GA4 |
 | IT-REC-01…03 | Giết worker giữa task → lease hết hạn → worker khác tiếp tục từ checkpoint, công cụ có tác động không chạy lần hai; khởi động lại toàn hệ thống trong lúc có `WAITING_APPROVAL` → vẫn chờ đúng; scheduler chạy bù |
 | IT-DB-01…03 | Migration up/down trên Postgres thật; RLS: phiên `agent:seo_agent` không đọc được `agent:ads_agent`; vai trò audit không có UPDATE/DELETE |

@@ -106,6 +106,10 @@ CREATE POLICY mem_write_episodic ON agent_memories FOR INSERT
 | `evaluation_results` | `id`, `experience_id`, `evaluator` (`deterministic/human/business/llm_judge`), `rubric_key`, `rubric_version`, `score`, `details jsonb`, `evaluator_model_id` |
 | `improvement_proposals` | `id`, `agent_id`, `component`, `proposal`, `evidence jsonb`, `shadow_results jsonb`, `status`, `decided_by` |
 
+**Đã làm ở Sprint 4c-2 (`0007_evaluation`):**
+- `experience_records`: thêm `agent_key`, `outcome` (`completed/cancelled/failed`), `output_digest`, `rubric_version`, `status` (`pending/scored`: chờ chấm hoặc chấm lại khi phản hồi người đến muộn), `scored_at`. Một bản ghi mỗi task (`UNIQUE(task_id)`), không có cho task review.
+- `evaluation_results`: thêm `weight` (trọng số tầng lúc chấm; LLM-judge = 0 khi chưa khớp với người). Mỗi bản ghi tối đa một dòng mỗi tầng (`UNIQUE(experience_id, evaluator)`), chấm lại thì ghi đè.
+
 ## 6. Nhiệm vụ
 
 | Bảng | Cột chính | Ghi chú |
@@ -149,6 +153,8 @@ Nghĩa của trạng thái trong mã: PENDING = đang chờ điều kiện (ph�
 | `agent_messages` | Đúng schema SRS §6.1 (`message_id`, `sender_agent`, `receiver_agent`, `message_type`, `task_id`, `priority`, `payload`, `created_at`, `status`) cộng `conversation_id`, `correlation_id`, `idempotency_key`, `trust`, `expires_at`, `delivered_at`, `attempts` |
 | `agent_conversations` | `id`, `kind` (`owner_chat/agent_chat/company_chat`), `participants`, `title` |
 | `collaboration_sessions` | `id`, `root_task_id`, `topic`, `options jsonb`, `evidence jsonb`, `decision`, `decided_by` |
+
+**Đã làm ở Sprint 4c-2:** `collaboration_sessions` thêm `task_id` (việc đã hỏi ý kiến), `topic_key` (`UNIQUE(task_id, topic_key)`), `status` (`open/decided/escalated`), `decided_at`; `options` = các agent được hỏi + mã việc phương án, `evidence` = điểm từng phương án, `decision` = `{chosen_agent, option, reason}`, `decided_by` = `evaluation` / `consensus` / `agent:<key>` / `user:<email>`.
 
 `agent_messages` đồng thời là **outbox**: ghi trong cùng giao dịch với thay đổi task, rồi dispatcher phát đi (P4).
 

@@ -247,9 +247,9 @@ def test_control_center_first_run(page: Page) -> None:
         capture_output=True,
     )
     page.get_by_role("link", name="Tổng quan").click()
-    expect(page.get_by_text("1 việc đang chờ anh/chị duyệt.")).to_be_visible()
+    expect(page.get_by_text("2 việc đang chờ anh/chị duyệt.")).to_be_visible()  # + giọng văn thương hiệu Claude soạn lúc cài đặt
     page.goto(BASE + "/phe-duyet")
-    expect(page.locator(".sb-count")).to_have_text("1")
+    expect(page.locator(".sb-count")).to_have_text("2")
     card = page.get_by_role("region", name="Giám đốc Tăng trưởng muốn: chạy thí nghiệm trên trang thật")
     expect(card).to_contain_text("Rủi ro vừa")
     expect(card).to_contain_text("nút mua to hơn")
@@ -257,7 +257,9 @@ def test_control_center_first_run(page: Page) -> None:
     card.get_by_role("button", name="Từ chối").click()
     page.get_by_role("dialog").get_by_role("textbox").fill("Chưa đủ lượt truy cập để kết luận")
     page.get_by_role("dialog").get_by_role("button", name="Từ chối").click()
-    expect(page.get_by_text("Không có việc nào chờ duyệt.")).to_be_visible()
+    expect(card).to_be_hidden()  # còn lại bản giọng văn thương hiệu, để duyệt ở bước 8l2
+    brand = page.get_by_role("region", name="Giọng văn thương hiệu 1.0.0 do Claude soạn")
+    expect(brand.get_by_label("Toàn văn cần duyệt")).to_contain_text("Từ ngữ không dùng")  # Owner đọc toàn văn trước khi duyệt
     page.get_by_role("tab", name=re.compile("^Đã xử lý")).click()
     expect(page.get_by_role("region", name="Giám đốc Tăng trưởng muốn: chạy thí nghiệm trên trang thật")).to_contain_text("Chưa đủ lượt truy cập")
     page.goto(BASE + "/cai-dat?tab=cong-cu")
@@ -293,7 +295,7 @@ def test_control_center_first_run(page: Page) -> None:
     shot(page, "08f-thu-truy-hoi")
 
     # 8g. Việc (Sprint 4a): Owner giao việc có review → agent làm thật qua đồ thị (AI giả) → yêu cầu sửa → agent sửa theo góp ý → duyệt
-    page.get_by_role("link", name="Việc").click()
+    page.get_by_role("link", name="Việc", exact=True).click()
     expect(page.get_by_text("Không có việc nào đang chạy")).to_be_visible()
     page.get_by_role("button", name="Giao việc").click()
     dlg = page.get_by_role("dialog")
@@ -373,6 +375,14 @@ def test_control_center_first_run(page: Page) -> None:
     page.get_by_role("button", name="Cho chạy lại").click()
     expect(page.get_by_text("Tự xuất bản đang tạm dừng")).to_be_hidden()
 
+    # 8l2. Giọng văn thương hiệu (Sprint 4c-2): Owner duyệt bản Claude soạn → thành kiến thức chung, người viết dùng từ nay
+    page.goto(BASE + "/phe-duyet")
+    brand = page.get_by_role("region", name="Giọng văn thương hiệu 1.0.0 do Claude soạn")
+    expect(brand.get_by_label("Toàn văn cần duyệt")).to_contain_text("Ví dụ 1")
+    shot(page, "08l2-giong-van")
+    brand.get_by_role("button", name="Duyệt").click()
+    expect(page.get_by_text("Không có việc nào chờ duyệt.")).to_be_visible()
+
     # 8m. Mục tiêu (Sprint 4c-1): Owner giao mục tiêu cho AI CEO → CEO giao Giám đốc Marketing → Giám đốc giao SEO rồi Nội dung.
     #     SEO đang tạm dừng (bước 3): việc của Nội dung hiện "Chờ kết quả của SEO"; cho SEO chạy lại thì chuỗi chạy tiếp tới lịch đăng.
     page.goto(BASE + "/viec")
@@ -404,6 +414,18 @@ def test_control_center_first_run(page: Page) -> None:
     shot(page, "08o-muc-tieu-xong")
     page.get_by_role("link", name="Xuất bản").click()
     expect(page.locator(".pub-item").filter(has_text="Cách dùng Trà gừng mật ong cho đúng vị")).to_contain_text("Chờ giờ đăng")
+    # 8p. Evaluation (Sprint 4c-2): việc xong được chấm độc lập; tab Đánh giá của agent có điểm, số mẫu
+    row = page.locator("tr").filter(has_text="Viết blog theo dàn ý SEO")
+    deadline = time.time() + 60  # worker chấm mỗi 15 giây: tải lại tới khi có điểm
+    while True:
+        page.goto(BASE + "/agent/content_agent?tab=danh-gia")
+        page.get_by_text("Điểm trung bình").wait_for()
+        if row.count() or time.time() > deadline:
+            break
+        time.sleep(3)
+    expect(row).to_be_visible()
+    expect(page.get_by_text("Điểm trung bình")).to_be_visible()
+    shot(page, "08p-danh-gia")
 
     # 9. Đăng xuất qua menu người dùng, đăng nhập lại; sai mã thì báo lỗi rõ
     page.locator(".menu-btn").click()
