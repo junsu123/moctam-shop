@@ -426,6 +426,31 @@ def test_control_center_first_run(page: Page) -> None:
     expect(row).to_be_visible()
     expect(page.get_by_text("Điểm trung bình")).to_be_visible()
     shot(page, "08p-danh-gia")
+    # 8q. Trung tâm học tập (Sprint 5a): tải tài liệu → trích mệnh đề (bỏ mệnh đề bịa) → thông tin thường tự học,
+    # chính sách chờ Owner duyệt → duyệt → vào "Đã học", sổ thay đổi có phiên bản
+    page.get_by_role("link", name="Học tập").click()
+    page.get_by_role("tab", name="Nguồn tài liệu").click()
+    page.get_by_label("Tên tài liệu").fill("Chính sách giao hàng 2026")
+    page.get_by_label("Nội dung").fill(
+        "Mộc Tâm giao hàng nội thành Hà Nội trong 24 giờ kể từ khi xác nhận đơn. Đơn từ 500.000đ được miễn phí vận chuyển."
+    )
+    page.get_by_role("button", name="Tải lên và trích kiến thức").click()
+    expect(page.locator(".toast").filter(has_text="Đã trích 2 mệnh đề, bỏ 1 mệnh đề")).to_be_visible(timeout=30_000)
+    expect(page.locator("tr").filter(has_text="Chính sách giao hàng 2026")).to_contain_text("Đã trích")
+    shot(page, "08q-hoc-tap-nguon")
+    page.get_by_role("tab", name=re.compile(r"^Chờ anh.chị duyệt")).click()
+    card = page.locator(".card").filter(has_text="Miễn phí vận chuyển từ 500.000đ")
+    expect(card).to_contain_text("chỉ Owner duyệt")
+    shot(page, "08r-hoc-tap-cho-duyet")
+    card.get_by_role("button", name="Duyệt").click()
+    expect(page.locator(".toast").filter(has_text="Đã duyệt: Miễn phí vận chuyển từ 500.000đ")).to_be_visible()
+    page.get_by_role("tab", name=re.compile("^Đã học")).click()
+    expect(page.locator(".card").filter(has_text="Thời gian giao nội thành")).to_be_visible()
+    expect(page.locator(".card").filter(has_text="Miễn phí vận chuyển từ 500.000đ")).to_be_visible()
+    expect(page.get_by_text("Giao hỏa tốc 2 giờ")).to_have_count(0)
+    page.get_by_role("tab", name=re.compile("^Sổ thay đổi")).click()
+    expect(page.locator("tr").filter(has_text="phi_van_chuyen")).to_contain_text("Thêm")
+    shot(page, "08s-hoc-tap-so-thay-doi")
 
     # 9. Đăng xuất qua menu người dùng, đăng nhập lại; sai mã thì báo lỗi rõ
     page.locator(".menu-btn").click()

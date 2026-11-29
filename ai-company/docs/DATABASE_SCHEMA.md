@@ -110,6 +110,13 @@ CREATE POLICY mem_write_episodic ON agent_memories FOR INSERT
 - `experience_records`: thêm `agent_key`, `outcome` (`completed/cancelled/failed`), `output_digest`, `rubric_version`, `status` (`pending/scored`: chờ chấm hoặc chấm lại khi phản hồi người đến muộn), `scored_at`. Một bản ghi mỗi task (`UNIQUE(task_id)`), không có cho task review.
 - `evaluation_results`: thêm `weight` (trọng số tầng lúc chấm; LLM-judge = 0 khi chưa khớp với người). Mỗi bản ghi tối đa một dòng mỗi tầng (`UNIQUE(experience_id, evaluator)`), chấm lại thì ghi đè.
 
+**Đã làm ở Sprint 5a (`0008_learning`):**
+- `research_sources`: `kind` (`upload/url/website/task/message`), `title`, `url`, `content` (chưa có object storage), `content_hash` duy nhất, `trust`, `robots_ok`, `tos_note`, `added_by`, `status` (`new/extracting/extracted/failed`), `extracted_at`, `last_error`.
+- `knowledge_candidates`: thêm `source_id`, `kind` (`semantic/procedural`), `category`, `topic`, `gates jsonb` (từng cửa: `ok`, `score`, `detail`), `score`, `risk`, `flags text[]`, `dup_of_memory_id`, `resulting_memory_id`, `approval_id`, `decided_by/at`, `decision_note`. Trạng thái: `pending/review/accepted/rejected/duplicate/flagged`.
+- `knowledge_approvals`: một dòng mỗi quyết định (`decided_by` = người hoặc `auto:validator@<VERSION>`).
+- `knowledge_changes` (mới): `scope`, `topic`, `version` (`UNIQUE(scope, version)`), `action` (`add/update/merge_evidence/rollback/retire`), `memory_id`, `previous_memory_id`, `candidate_id`, `diff`, `sources`, `proposed_by`, `approved_by`, `checks`.
+- RLS: `aico_learning` được `UPDATE` `semantic_memories` (gộp bằng chứng).
+
 ## 6. Nhiệm vụ
 
 | Bảng | Cột chính | Ghi chú |

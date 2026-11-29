@@ -70,6 +70,8 @@ class FakeModel:
             if "bộ kiểm duyệt nội dung" in system
             else "judge"
             if "giám khảo độc lập" in system
+            else "extract"
+            if "bộ trích xuất kiến thức" in system
             else ("compose" if "Viết kết quả cuối" in prompt else "plan")
         )
         self.calls.append({"agent": agent, "phase": phase, "title": title, "prompt": prompt, "system": system})
@@ -80,6 +82,7 @@ class FakeModel:
                 "compose": composed({"summary": "xong"}),
                 "gate": {"risk": "low", "reason": "nội dung bình thường"},
                 "judge": {"score": 0.7, "reasons": ["đạt tiêu chí chính"]},
+                "extract": {"claims": []},
             }[phase]
         text = json.dumps(out, ensure_ascii=False)
         if "api.openai.com" in req.url.host:

@@ -255,3 +255,76 @@ async def retire(conn: AsyncConnection, memory_id: str, actor: str, reason: str 
     await audit.record(
         conn, actor, "memory.retired", f"memory:{memory_id}", {"scope": row["owner_scope"], "title": row["title"]}, reason=reason
     )
+
+
+# ------------------------------------------------------------------ Learning Engine (Sprint 5a): tra trùng, gộp bằng chứng, đổi bản
+LEARNING = "learning_engine"
+
+
+async def find_similar(conn: AsyncConnection, scope: str, title: str, content: str, threshold: float) -> tuple[str, float] | None:
+    """Kiến thức (semantic/procedural) đang hiệu lực trong `scope` gần giống nhất (trigram trên văn bản đã bỏ dấu)."""
+    async with acting_as(conn, "aico_learning", LEARNING, [scope]) as c:
+        r = await db.one(
+            c,
+            "SELECT id, similarity(search_text, :q) AS sim FROM agent_memories WHERE owner_scope = :s AND type IN ('semantic','procedural') "
+            "AND verification_status IN ('active','verified') AND similarity(search_text, :q) >= :t ORDER BY sim DESC LIMIT 1",
+            {"q": textnorm.search_text(f"{title} {content}"), "s": scope, "t": threshold},
+        )
+    return (str(r["id"]), float(r["sim"])) if r else None
+
+
+async def find_by_topic(
+    conn: AsyncConnection, scope: str, topic: str, statuses: tuple[str, ...] = ("active", "verified")
+) -> dict[str, Any] | None:
+    async with acting_as(conn, "aico_learning", LEARNING, [scope]) as c:
+        r = await db.one(
+            c,
+            "SELECT id, title, content, metadata, supersedes_id, verification_status, confidence FROM agent_memories WHERE owner_scope = :s "
+            "AND metadata->>'topic' = :t AND verification_status = ANY(:st) ORDER BY created_at DESC LIMIT 1",
+            {"s": scope, "t": topic, "st": list(statuses)},
+        )
+    return dict(r) if r else None
+
+
+async def get_knowledge(conn: AsyncConnection, scope: str, memory_id: str) -> dict[str, Any] | None:
+    async with acting_as(conn, "aico_learning", LEARNING, [scope]) as c:
+        r = await db.one(
+            c,
+            "SELECT m.id, m.title, m.content, m.metadata, m.supersedes_id, m.verification_status, m.confidence, m.source_trust, s.evidence "
+            "FROM agent_memories m LEFT JOIN semantic_memories s ON s.memory_id = m.id WHERE m.id = CAST(:i AS uuid) AND m.owner_scope = :s",
+            {"i": memory_id, "s": scope},
+        )
+    return dict(r) if r else None
+
+
+async def merge_evidence(conn: AsyncConnection, scope: str, memory_id: str, evidence: list[Any]) -> int:
+    """Trùng kiến thức đã có: gộp bằng chứng mới vào bản đang hiệu lực (không tạo bản thứ hai, LT-03). Trả số bằng chứng mới."""
+    from app.domain.approvals import _json
+
+    async with acting_as(conn, "aico_learning", LEARNING, [scope]) as c:
+        old = await db.scalar(c, "SELECT evidence FROM semantic_memories WHERE memory_id = CAST(:i AS uuid)", {"i": memory_id})
+        cur = list(old or [])
+        new = [e for e in evidence if e not in cur]
+        if new:
+            await db.execute(
+                c,
+                "UPDATE semantic_memories SET evidence = CAST(:e AS jsonb) WHERE memory_id = CAST(:i AS uuid)",
+                {"e": _json(cur + new), "i": memory_id},
+            )
+            await db.execute(
+                c,
+                "UPDATE agent_memories SET confidence = LEAST(1, confidence + 0.05), updated_at = now(), version = version + 1 "
+                "WHERE id = CAST(:i AS uuid)",
+                {"i": memory_id},
+            )
+    return len(new)
+
+
+async def set_status(conn: AsyncConnection, scope: str, memory_id: str, status: Literal["active", "deprecated", "retired"]) -> None:
+    """Knowledge Version Manager: đổi bản đang hiệu lực (thay bản, rollback, nghỉ hưu)."""
+    async with acting_as(conn, "aico_learning", LEARNING, [scope]) as c:
+        await db.execute(
+            c,
+            "UPDATE agent_memories SET verification_status = :st, updated_at = now(), version = version + 1 WHERE id = CAST(:i AS uuid)",
+            {"st": status, "i": memory_id},
+        )
