@@ -7,6 +7,8 @@ nghiệm và được áp lại cho những lần sau (AC-BRAIN-01 bước 3c).
 
 from __future__ import annotations
 
+import html
+import re
 from typing import Any
 
 from app.memory.textnorm import fold
@@ -33,6 +35,11 @@ def _text(v: Any) -> str:
     if isinstance(v, dict):
         return " ".join(_text(x) for x in v.values())
     return str(v)
+
+
+def _plain(text: str) -> str:
+    """Chữ hiển thị (bỏ thẻ HTML, gộp khoảng trắng): đo giống Content Gate."""
+    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", text))).strip()
 
 
 def _resolve(text: str | list[str] | None, inputs: dict[str, Any]) -> list[str]:
@@ -70,11 +77,15 @@ def check(output: dict[str, Any], criteria: list[Any], inputs: dict[str, Any] | 
             if miss:
                 problems.append("thiếu trường: " + ", ".join(miss))
         elif t == "max_len":
-            if len(_text(v)) > int(c.get("n") or 0):
-                problems.append(f"'{f}' dài {len(_text(v))} ký tự, tối đa {c.get('n')}")
+            n = len(_plain(_text(v)) if c.get("plain") else _text(v))
+            if n > int(c.get("n") or 0):
+                problems.append(f"'{f}' dài {n} ký tự, tối đa {c.get('n')}")
         elif t == "min_len":
-            if len(_text(v)) < int(c.get("n") or 0):
-                problems.append(f"'{f}' ngắn quá ({len(_text(v))} ký tự, tối thiểu {c.get('n')})")
+            n = len(_plain(_text(v)) if c.get("plain") else _text(v))
+            if n < int(c.get("n") or 0):
+                problems.append(
+                    f"'{f}' ngắn quá ({n} ký tự{' chữ, không tính thẻ HTML' if c.get('plain') else ''}, tối thiểu {c.get('n')})"
+                )
         elif t == "contains":
             hay = fold(_text(v))
             for needle in _resolve(c.get("text"), inputs):

@@ -1,12 +1,13 @@
 # Báo cáo Sprint 4: Orchestration + lát cắt dọc
 
-Sprint 4 lớn nhất kế hoạch (L+), chia làm 3 phần, mỗi phần một PR để Owner duyệt dần:
+Sprint 4 lớn nhất kế hoạch (L+), chia làm nhiều phần, mỗi phần một PR để Owner duyệt dần (4c tách đôi ngày 29/11 cho PR vừa sức review):
 
 | Phần | Nội dung | Trạng thái |
 |---|---|---|
 | **4a** | Task Engine, Message Bus, đồ thị nhận thức LangGraph, worker, đối soát, lịch tự động, trang Việc, văn phòng trực tiếp | **xong** (PR #12) |
 | **4b** | Website thêm API xuất bản/gỡ bài, Content Gate, hàng chờ + lịch đăng 3 giai đoạn, nút Telegram có chữ ký, trang Xuất bản | **xong** (PR #13) |
-| 4c | Lát cắt dọc Owner → CEO → Marketing Director → SEO + Content → xuất bản → học từ phản hồi; giải quyết bất đồng; Evaluation; AC-BRAIN-01 | chưa làm |
+| **4c-1** | Lát cắt dọc Owner → CEO → Giám đốc Marketing → SEO rồi Nội dung **trên dữ liệu thật** của website → xuất bản → học từ phản hồi (IT-ORCH-02) | **xong** (PR này) |
+| 4c-2 | Giải quyết bất đồng (IT-A2A-03), Evaluation bản đầu, bản giọng văn thương hiệu, AC-BRAIN-01 cho SEO và Nội dung, IT-ORCH-01 | chưa làm |
 
 Báo cáo này được bổ sung sau mỗi phần; phần tổng kết Sprint viết khi xong 4c.
 
@@ -224,14 +225,98 @@ Lần chạy đầu, job nghiệm thu website dùng MariaDB 11 và trượt 2 ca
 
 CI giờ dùng MariaDB 10.11 (cùng máy dev) và client MariaDB cùng bản. Nếu hosting nâng lên MariaDB ≥ 11.6, cần sửa luồng đặt hàng của website: bắt lỗi 1020 rồi thử lại hoặc trả `OUT_OF_STOCK`. Đã ghi vào câu hỏi cho Owner (Q-W2).
 
+## Phần 4c-1: CEO giao việc xuống Giám đốc rồi tới SEO và Nội dung, trên dữ liệu thật (29/11/2026)
+
+Sau phần này, anh/chị giao một **mục tiêu** cho AI CEO, ví dụ "Tháng 12 có thêm khách tìm thấy cà phê phin giấy trên Google", rồi cả phòng tự làm:
+1. AI CEO giao Giám đốc Marketing.
+2. Giám đốc giao SEO chọn chủ đề và lập dàn ý; giao Nội dung viết bài **sau khi** SEO xong.
+3. SEO đọc dữ liệu **thật** của website:
+   - danh mục sản phẩm, giá, bài đã đăng;
+   - câu khách hỏi trợ lý website mà chưa có câu trả lời.
+   Chưa kết nối Search Console nên SEO không nêu số lượt tìm kiếm.
+4. Nội dung nhận dàn ý của SEO làm đầu vào, đọc nhãn đầy đủ của sản phẩm rồi viết.
+5. Giám đốc review từng bài (góp ý được, agent sửa theo).
+6. Bài vào lịch đăng, qua đủ 5 lớp chặn của 4b.
+7. Giám đốc báo CEO, CEO báo anh/chị (trên dashboard và Telegram), nói đúng tình trạng bài, ví dụ "đã xếp lịch đăng lúc 19:30 01/12".
+
+### Đã xong (kèm bằng chứng)
+
+**Mục tiêu của Owner**
+- Hộp **Giao việc** có loại "Mục tiêu: AI CEO hoặc giám đốc tự chia việc xuống các phòng". Mục tiêu chỉ giao được cho CEO hoặc giám đốc (`TASK_GOAL_AGENT`). Tiêu chí mặc định: có báo cáo tóm tắt.
+- Ô **"Cho phép đăng FAQ/blog lên website"** (mặc định bật) áp cho cả cây việc. Tắt thì bài chỉ được viết, không đăng.
+- Mục tiêu xong: báo cáo của CEO gửi qua Telegram (loại "báo cáo", theo giờ yên lặng).
+
+**Giao việc nối tiếp (`after`)** (`app/tasks/tools.py`, `bus.py`, `runtime.py`)
+- Trong một kế hoạch, bước giao việc sau ghi `after: [1]` thì chờ việc ở bước 1. Runtime đổi số bước thành mã việc con một cách tất định, nên chạy lại từ checkpoint cho cùng kết quả.
+- Chỉ chờ được việc anh em do chính việc đó giao (`DELEGATE_AFTER_INVALID` nếu trỏ sai).
+- Việc sau nhận **kết quả của việc trước làm đầu vào** (nút `load`). Prompt ghi rõ nếu việc trước đã đọc dữ liệu bên ngoài chưa xác minh.
+- Việc trước bị từ chối/hủy/lỗi hết lượt → việc sau bị hủy (`UPSTREAM_NOT_DONE`), không gọi model, không ghi trải nghiệm rỗng. Việc trước không tạo được (message lỗi hẳn) → việc sau cũng không tạo hoặc bị hủy. Cấp trên không chờ mãi.
+- Danh sách việc hiện **"Chờ kết quả của SEO"**. Việc của agent đang tạm dừng hiện **"Agent đang tạm dừng: bấm Chạy lại ở trang Agent để làm tiếp"**.
+
+**Luật đăng bài trong chuỗi giao việc (Q-A1)**
+- FAQ/blog có `publish` thì người review **luôn** là Giám đốc Marketing, kể cả khi CEO giao thẳng cho chuyên viên. Không giao việc đăng bài cho chính Giám đốc (`DELEGATE_REVIEWER_SELF`).
+- `site.publish` kiểm thêm: lượt review "duyệt" gần nhất phải của Giám đốc Marketing (hoặc Owner). Trước đây chỉ kiểm "có review đạt".
+
+**Dữ liệu thật cho SEO và Nội dung** (`app/content/tools.py`)
+- `site.catalog` trả **danh sách gọn** (tên, mô tả ngắn, từ khóa, giá từng quy cách, danh mục, bài đã đăng kèm sản phẩm), khoảng 4.700 ký tự cho 16 sản phẩm thật. Lọc theo `product_id` thì có **nhãn đầy đủ** (thành phần, cách dùng, bảo quản, dị ứng, `info_version`). Trước đây trả nhãn đầy đủ của mọi sản phẩm và bị cắt ở 3.000 ký tự giữa JSON, nên agent chỉ thấy một phần danh mục.
+- `site.faq` chạy thật (trước đây `NOT_CONFIGURED`): FAQ đã đăng + câu khách hỏi chưa có câu trả lời (30 ngày, số lần hỏi). Đánh dấu dữ liệu bên ngoài, che SĐT/email thêm một lần. SEO và Nội dung đã có quyền công cụ này từ trước nên **không phải sửa bộ não**.
+- Mỗi kết quả công cụ / việc con / việc trước đưa vào prompt tối đa 8.000 ký tự (trước: 3.000).
+- Cấp trên nhận cả **tình trạng bài** của việc con (đã xếp lịch lúc nào, đã đăng, bị chặn, đã gỡ), nên báo cáo đúng sự thật, không đoán.
+
+**Content Gate và tự kiểm tra**
+- **Chống trùng bài:** tiêu đề gần trùng (giống hệt khi bỏ dấu, hoặc ≥ 80% từ chung) với bài đã đăng trên website hoặc bài đang chờ đăng → chặn, thành bản nháp. Lúc đến giờ đăng chỉ so với bài đã đăng, nên các bài cùng chờ không chặn lẫn nhau.
+- Việc FAQ/blog tự có tiêu chí "nội dung ≥ 800 ký tự chữ" (FAQ ≥ 60), **đo giống Content Gate** (bỏ thẻ HTML). Bài ngắn bị bắt ở bước tự kiểm tra, agent viết lại, thay vì qua review rồi mới bị Content Gate chặn. Lỗi này lộ ra khi chạy E2E.
+
+**Sửa lỗi cũ phát hiện khi chạy chuỗi (Sprint 2)**
+- **Hạn mức ngày của Policy Engine đếm cả chính lời gọi đang xét.** Tool Gateway ghi lời gọi ("running") trước khi hỏi Policy Engine, nên hạn mức `per_day: 2` chỉ cho 1 lần. Hệ quả thật: Nội dung đăng 1 FAQ rồi bị chặn khi đăng blog cùng ngày. Đã sửa (`PolicyCtx.invocation_key`), có test hồi quy UT-POL-06b. Đã kiểm: bỏ phần sửa thì test này trượt.
+
+### Kiểm chứng
+
+| Bộ test | Đạt |
+|---|---|
+| `test_orchestration.py`: **IT-ORCH-02 (bản 4c-1) với website giả và website THẬT**, việc trước bị từ chối, `after` sai, luật đăng bài, review không phải Giám đốc, message lỗi không để việc treo (2 thứ tự), catalog gọn + câu hỏi đã che, chống trùng tiêu đề, tự kiểm tra đo như Content Gate | 11 |
+| `test_policy.py`: UT-POL-06b hạn mức ngày không đếm chính lời gọi | 1 |
+
+IT-ORCH-02 với **website thật** (PHP + MariaDB 10.11, dữ liệu seed 16 sản phẩm), đi hết chuỗi:
+1. Một khách hỏi trợ lý website "Pha drip bag bằng máy pha có được không" và trợ lý chưa trả lời được.
+2. Owner giao mục tiêu qua API.
+3. SEO đọc catalog và câu hỏi đó, chọn "Cà phê phin giấy tiện lợi": sản phẩm khớp từ khóa "drip bag" và chưa có blog.
+4. Nội dung chỉ bắt đầu sau khi SEO xong, đọc nhãn thật ("Treo phin giấy lên cốc, rót 120ml nước sôi làm 3 lần").
+5. Giám đốc yêu cầu sửa "nhắc tên Xưởng Trà Mộc", agent sửa, vòng 2 duyệt; góp ý thành "Bài học" kèm kiểm tra.
+6. Bài vào lịch đăng với `source_refs` đúng `info_version` thật.
+7. Đến giờ: **bài lên website thật**, trang bài trả 200 và có nội dung nhãn; catalog website liệt kê bài.
+8. Content Gate: giá đúng (theo website) → cần Owner duyệt; giá sai → chặn; viết lại đúng tiêu đề bài vừa đăng → chặn vì trùng.
+9. Owner gỡ bài trên website thật → "Bài học: bài bị gỡ" trong trí nhớ riêng của Nội dung. Bốn agent đều có trải nghiệm trong trí nhớ **riêng**. Báo cáo mục tiêu nằm trong hàng gửi Telegram.
+
+- Toàn bộ backend: **177 test đạt** khi có website thật. Không có website thật thì 175 đạt, 2 bỏ qua (CI luôn dựng website thật). ruff, ruff format, mypy strict đều sạch. Frontend: tsc, eslint, build đạt.
+- **E2E đạt**, thêm bước 8m–8o:
+  1. Owner giao mục tiêu cho AI CEO trên dashboard (ô "Cho phép đăng" đã bật sẵn).
+  2. SEO đang tạm dừng (từ bước 3), nên việc của Giám đốc hiện "SEO: Agent đang tạm dừng…" và "Nội dung: Chờ kết quả của SEO".
+  3. Owner bấm Chạy lại SEO, chuỗi chạy tiếp.
+  4. Mục tiêu "Xong", kết quả có tên bài và "đã xếp lịch đăng lúc …"; trang Xuất bản có bài "Chờ giờ đăng".
+- RAM: không thêm dịch vụ, không thêm thư viện.
+
+### Lệch so với kế hoạch (ghi trung thực)
+
+| Kế hoạch | Thực tế | Lý do |
+|---|---|---|
+| IT-ORCH-02 theo SRS §6.2: SEO → Content → **Creative → CRO** → SEO → Director → **bản nháp** | SEO → Nội dung → Giám đốc review → **tự xuất bản** (ADR-16) | Creative cần công cụ tạo ảnh (Q-I6), CRO cần GA4: chưa có thì chỉ chạy được ở chế độ giới hạn. Owner đã chọn tự xuất bản (Q-A1), nên chuỗi đi tới bài đăng thật thay vì bản nháp. Creative/CRO nối vào bằng chính cơ chế `after` khi có công cụ |
+| "Đồ thị tổ chức" LangGraph riêng cho quy trình liên agent (ADR-05) | Cây task + phụ thuộc `after`; mỗi task chạy đồ thị nhận thức | Một nguồn sự thật, khởi động lại vẫn chạy tiếp như mọi task, không phải đối soát thêm một đồ thị. ARCHITECTURE đã ghi |
+| `feedback → experience_record` qua `/api/sync/feedback` | Phản hồi đi qua hàng chờ xuất bản (gỡ bài, góp ý của Owner → bài học) | Đường này đã có từ 4b, chạy ngay khi Owner bấm. Đọc `/api/sync/feedback` để học từ duyệt của nhân viên làm ở Sprint 5 (Learning Engine) |
+| SEO dùng số liệu tìm kiếm | Dùng câu khách hỏi + danh mục + bài đã đăng | Chưa kết nối GSC (Sprint 8). Luật cứng "không bịa số liệu tìm kiếm" giữ nguyên; prompt ghi `gsc.read` "chưa kết nối" |
+
+### Phát hiện (ngoài phạm vi 4c-1, chưa sửa)
+
+- Trợ lý chat của website trả lời nhầm câu FAQ cho câu hỏi khác. Ví dụ "Cà phê phin giấy dùng với máy pha được không?" nhận câu trả lời của FAQ "Cà phê có tẩm ướp hương liệu không?". Câu đó vì vậy cũng không vào danh sách "chưa có câu trả lời" cho SEO. Đã ghi câu hỏi cho Owner (Q-W3).
+
 ### Việc còn lại của Sprint 4
 
-- 4c:
-  - CEO → Director → SEO + Content trên dữ liệu thật;
+- 4c-2:
   - giải quyết bất đồng (IT-A2A-03);
   - Evaluation bản đầu;
   - bản giọng văn thương hiệu để Owner duyệt;
-  - IT-ORCH-01/02, AC-BRAIN-01;
+  - AC-BRAIN-01 cho SEO và Nội dung;
+  - IT-ORCH-01 (CEO → Giám đốc Kinh doanh, cần `web.search`);
   - đối chiếu thành phần/quy cách khi website có dữ liệu có cấu trúc.
 - Giờ vàng riêng của xưởng: Data Analyst tính lại sau 4 tuần chạy thật (ADR-16).
-- Số liệu chi phí 1 tuần chạy thử: cần Owner chạy trên máy với khóa API thật, sau 4c.
+- Số liệu chi phí 1 tuần chạy thử: cần Owner chạy trên máy với khóa API thật, sau 4c-2. Ước tính theo bảng giá của Model Gateway: một mục tiêu như trên tốn khoảng 13 lời gọi model (CEO 2, Giám đốc 4 gồm review, SEO 2, Nội dung 4 gồm sửa một vòng, Content Gate 1). Cần đo thật.

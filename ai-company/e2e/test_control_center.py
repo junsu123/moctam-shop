@@ -373,6 +373,38 @@ def test_control_center_first_run(page: Page) -> None:
     page.get_by_role("button", name="Cho chạy lại").click()
     expect(page.get_by_text("Tự xuất bản đang tạm dừng")).to_be_hidden()
 
+    # 8m. Mục tiêu (Sprint 4c-1): Owner giao mục tiêu cho AI CEO → CEO giao Giám đốc Marketing → Giám đốc giao SEO rồi Nội dung.
+    #     SEO đang tạm dừng (bước 3): việc của Nội dung hiện "Chờ kết quả của SEO"; cho SEO chạy lại thì chuỗi chạy tiếp tới lịch đăng.
+    page.goto(BASE + "/viec")
+    page.get_by_role("button", name="Giao việc").click()
+    dlg = page.get_by_role("dialog")
+    dlg.get_by_label("Giao cho").select_option("ai_ceo")
+    dlg.get_by_label("Loại việc").select_option("goal")
+    expect(dlg.get_by_role("checkbox", name=re.compile("^Cho phép đăng FAQ"))).to_be_checked()
+    dlg.get_by_label("Việc cần làm").fill("Tháng 12: thêm khách tìm thấy trà gừng qua Google")
+    dlg.get_by_label("Ngân sách AI (USD)").fill("2")
+    shot(page, "08m-giao-muc-tieu")
+    dlg.get_by_role("button", name="Giao việc").click()
+    expect(page).to_have_url(re.compile(r"/viec/[0-9a-f-]{36}$"))
+    goal_url = page.url
+    page.get_by_role("tab", name=re.compile("^Việc con")).click()
+    page.get_by_role("link", name="Kế hoạch nội dung SEO tháng 12").click(timeout=45_000)
+    page.get_by_role("tab", name=re.compile("^Việc con")).click()
+    expect(page.locator("tr").filter(has_text="Viết blog theo dàn ý SEO")).to_contain_text("Chờ kết quả của SEO", timeout=45_000)
+    expect(page.locator("tr").filter(has_text="Chọn chủ đề và lập dàn ý")).to_contain_text("Agent đang tạm dừng")
+    shot(page, "08n-cho-viec-truoc")
+    page.goto(BASE + "/agent")
+    page.locator("tr[data-agent=seo_agent]").get_by_role("button", name="Chạy lại").click()
+    expect(page.locator(".toast").filter(has_text="SEO đã chạy lại.")).to_be_visible()
+    page.goto(goal_url)
+    expect(page.locator(".task-summary")).to_contain_text("Xong", timeout=90_000)
+    page.get_by_role("tab", name="Kết quả").click()
+    expect(page.locator(".output").first).to_contain_text("Cách dùng Trà gừng mật ong cho đúng vị")
+    expect(page.locator(".output").first).to_contain_text("đã xếp lịch đăng lúc")
+    shot(page, "08o-muc-tieu-xong")
+    page.get_by_role("link", name="Xuất bản").click()
+    expect(page.locator(".pub-item").filter(has_text="Cách dùng Trà gừng mật ong cho đúng vị")).to_contain_text("Chờ giờ đăng")
+
     # 9. Đăng xuất qua menu người dùng, đăng nhập lại; sai mã thì báo lỗi rõ
     page.locator(".menu-btn").click()
     page.get_by_role("menuitem", name="Đăng xuất").click()

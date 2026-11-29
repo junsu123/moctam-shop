@@ -51,7 +51,7 @@ def build(checkpointer: Any) -> Any:
     ):
         g.add_node(name, fn)  # type: ignore[call-overload]  # nút async trả State một phần
     g.add_edge(START, "load")
-    g.add_edge("load", "recall")
+    g.add_conditional_edges("load", runtime.after_load, ["recall", "reflect"])
     g.add_edge("recall", "plan")
     g.add_edge("plan", "policy")
     g.add_conditional_edges("policy", runtime.after_policy, ["plan", "act", "verify", "reflect"])

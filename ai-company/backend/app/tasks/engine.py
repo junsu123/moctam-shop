@@ -235,6 +235,10 @@ async def create(
     criteria = list(success_criteria or [])
     if task_type in ("faq", "blog") and not any(isinstance(c, dict) and c.get("type") == "required_fields" for c in criteria):
         criteria.append({"type": "required_fields", "fields": ["title", "body"], "description": "có tiêu đề và nội dung"})
+    if task_type in ("faq", "blog") and not any(
+        isinstance(c, dict) and c.get("type") == "min_len" and c.get("field") == "body" for c in criteria
+    ):
+        criteria.append(await _min_body(conn, task_type))  # tự kiểm tra bắt bài ngắn TRƯỚC review, không để Content Gate chặn sau
     by_agent = created_by.startswith("agent:")
     if by_agent:  # hợp đồng giao việc giữa agent: tiêu chí đo được, ngân sách, hạn chót
         if not criteria:
@@ -307,6 +311,15 @@ async def create(
     await transition(conn, tid, "PENDING", actor=created_by)
     await promote(conn, tid)
     return await get(conn, tid)
+
+
+async def _min_body(conn: AsyncConnection, kind: str) -> dict[str, Any]:
+    from app.content.gate import GateConfig
+    from app.domain import store
+
+    cfg = await store.get_setting(conn, "content_gate")
+    n = cfg.min_body_chars.get(kind, 60) if isinstance(cfg, GateConfig) else 60
+    return {"type": "min_len", "field": "body", "n": n, "plain": True, "description": f"nội dung ≥ {n} ký tự chữ (như Content Gate)"}
 
 
 # ------------------------------------------------------------------ hàng đợi

@@ -17,8 +17,10 @@ export function TaskStatus({ t }: { t: Pick<TaskRow, "status" | "wait_kind"> }) 
 
 /** Một dòng mô tả việc đang ở đâu: bước của đồ thị, đang chờ gì, lỗi gì. */
 export function taskWhere(t: TaskRow): string {
+  if ((t.status === "ASSIGNED" || t.status === "IN_PROGRESS") && t.agent_state === "paused") return "Agent đang tạm dừng: bấm Chạy lại ở trang Agent để làm tiếp";
   if (t.status === "IN_PROGRESS") return t.graph_node ? NODE[t.graph_node] ?? t.graph_node : "Đang làm";
   if (t.status === "PENDING" && t.wait_kind === "children") return "Chờ các việc đã giao";
+  if (t.status === "PENDING" && t.waiting_for) return `Chờ kết quả của ${t.waiting_for}`;
   if (t.status === "PENDING" && t.attempt > 1) return `Chờ thử lại (lần ${t.attempt}/${t.max_attempts})`;
   if (t.wait_kind && (t.status === "WAITING_APPROVAL" || t.status === "WAITING_REVIEW")) return WAIT[t.wait_kind] ?? "";
   if (t.status === "FAILED") return t.error ?? "Lỗi";
@@ -90,6 +92,7 @@ export function GiveTask({ agents, defaultAgent, onClose, onSaved }: { agents: A
   const ref = useRef<HTMLDialogElement>(null);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [kind, setKind] = useState("generic");
   const toast = useToast();
   useEffect(() => {
     ref.current?.showModal();
@@ -117,6 +120,7 @@ export function GiveTask({ agents, defaultAgent, onClose, onSaved }: { agents: A
           requires_review: f.get("review") === "on",
           task_type: f.get("kind") || "generic",
           publish: f.get("kind") === "faq" || f.get("kind") === "blog",
+          allow_publish: f.get("kind") !== "goal" || f.get("allow_publish") === "on",
           requires_approval: f.get("approval") === "on",
         },
       });
@@ -184,13 +188,25 @@ export function GiveTask({ agents, defaultAgent, onClose, onSaved }: { agents: A
           </label>
           <label className="field">
             <span>Loại việc</span>
-            <select className="input" name="kind" defaultValue="generic">
+            <select className="input" name="kind" value={kind} onChange={(e) => setKind(e.target.value)}>
               <option value="generic">Việc thường</option>
+              <option value="goal">Mục tiêu: AI CEO hoặc giám đốc tự chia việc xuống các phòng</option>
               <option value="faq">Viết FAQ và đăng lên website</option>
               <option value="blog">Viết blog và đăng lên website</option>
             </select>
           </label>
+          {kind === "goal" && (
+            <p className="muted small">
+              Ví dụ: “Tháng 12 có thêm khách tìm thấy cà phê phin giấy trên Google”. AI CEO giao Giám đốc Marketing; Giám đốc giao SEO lập dàn ý từ dữ liệu
+              website rồi Nội dung viết bài. Anh/chị nhận báo cáo qua Telegram khi xong.
+            </p>
+          )}
           <div className="checks">
+            {kind === "goal" && (
+              <label className="check">
+                <input type="checkbox" name="allow_publish" defaultChecked /> Cho phép đăng FAQ/blog lên website (vẫn qua Giám đốc Marketing review và Content Gate)
+              </label>
+            )}
             <label className="check">
               <input type="checkbox" name="review" /> Tôi xem lại trước khi xong (review)
             </label>

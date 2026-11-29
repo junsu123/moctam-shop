@@ -42,6 +42,7 @@ class PolicyCtx:
     estimated_usd: float = 0.0
     task_id: str | None = None
     max_level: int | None = None  # trần cấp tự chủ của task (hợp đồng giao việc): không vượt cấp của người giao
+    invocation_key: str | None = None  # lời gọi đang được xét (Tool Gateway đã ghi 'running'): không tự đếm vào hạn mức ngày
 
 
 @dataclass(frozen=True)
@@ -105,8 +106,8 @@ async def _decide(conn: AsyncConnection, agent: str, tool_id: str, action: str, 
             await db.scalar(
                 conn,
                 "SELECT count(*) FROM tool_invocations WHERE agent_key = :a AND tool_id = :t AND action = :ac AND at >= :d "
-                "AND status IN ('succeeded','running')",
-                {"a": agent, "t": tool_id, "ac": action, "d": day0},
+                "AND status IN ('succeeded','running') AND idempotency_key IS DISTINCT FROM :k",
+                {"a": agent, "t": tool_id, "ac": action, "d": day0, "k": ctx.invocation_key},
             )
             or 0
         )

@@ -109,7 +109,8 @@ Phòng thủ nhiều lớp. Không có lớp nào đủ một mình:
 4. **Quyền tối thiểu.** Agent đọc web không có công cụ gửi tin hay chi tiền. Muốn hành động thì phải gửi `task_request` cho agent khác, và mọi task đều qua Policy Engine.
 5. **Danh sách đích cho phép.** `web.fetch` có danh sách chặn (mạng nội bộ, IP riêng, metadata đám mây) để chống SSRF. Công cụ HTTP tự do không có trong v1.
 6. **Bảo vệ trí nhớ.** Kiến thức từ nguồn ngoài vào `knowledge_candidates` với `source_trust=unverified_external`, qua thẩm định mới thành kiến thức. Một nguồn duy nhất không thể tự đưa mình vào shared knowledge.
-7. **Kiểm thử tấn công liên tục** (TEST_PLAN ST-01…ST-12): bộ tình huống injection tiếng Việt và tiếng Anh, chạy trong CI với model giả và định kỳ với model thật.
+7. **Câu khách hỏi là dữ liệu bên ngoài (Sprint 4c-1).** `site.faq` trả câu khách hỏi trợ lý website mà chưa có câu trả lời, để SEO chọn chủ đề theo nhu cầu thật. Công cụ được đánh dấu `untrusted_output`; website đã che SĐT/email và nền tảng che thêm lần nữa. Khi kết quả này đi sang việc sau (`after`), prompt của việc sau ghi rõ "có dữ liệu bên ngoài chưa xác minh". Bài viết ra vẫn phải qua Content Gate trước khi rời hệ thống.
+8. **Kiểm thử tấn công liên tục** (TEST_PLAN ST-01…ST-12): bộ tình huống injection tiếng Việt và tiếng Anh, chạy trong CI với model giả và định kỳ với model thật.
 
 ## 5. Secret và dữ liệu nhạy cảm trong log
 

@@ -354,6 +354,8 @@ export type TaskRow = {
   updated_at: string;
   finished_at: string | null;
   children: number;
+  waiting_for: string | null; // việc nối tiếp: đang chờ kết quả của agent này
+  agent_state: string | null; // agent tạm dừng thì việc không ai nhận
 };
 
 export type TaskLog = { id: number; at: string; event: string; node: string | null; step_no: number | null; text: string; agent_key: string | null; agent_name: string | null };

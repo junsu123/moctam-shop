@@ -240,6 +240,8 @@ async def release_due(now: datetime | None = None) -> dict[str, int]:
                 product_ids=[it["product_id"]] if it["product_id"] else None,
                 fresh_catalog=True,
                 use_classifier=False,
+                queue_statuses=("published",),  # bài cùng chờ đăng không chặn lẫn nhau lúc đến giờ (đã chống trùng khi vào hàng chờ)
+                exclude_queue_id=str(it["id"]),
             )
             if not g.ok:
                 await _block(c, it, g.blocked, "Kiểm lại ngay trước giờ đăng")

@@ -37,7 +37,7 @@
 |---|---|
 | IT-A2A-01…04 | Message bus: outbox giao ít nhất một lần, nhận trùng được bỏ qua; luồng `task_request → task_response`; `knowledge_sharing` vào hộp ứng viên, không ghi thẳng |
 | IT-ORCH-01 | Kịch bản SRS §12.7 "Tìm 100 khách sỉ" với model giả: CEO → Sales Director → SI + DA → review → báo cáo Owner + yêu cầu duyệt "liên hệ" |
-| IT-ORCH-02 | Kịch bản SRS §6.2 SEO → Content → Creative → CRO → SEO → Director → bản nháp lên website **thật** (PHP + MariaDB) → feedback → experience_record |
+| IT-ORCH-02 | Kịch bản SRS §6.2 SEO → Content → Creative → CRO → SEO → Director → bản nháp lên website **thật** (PHP + MariaDB) → feedback → experience_record. **Bản 4c-1** (`test_orchestration.py`): Owner giao mục tiêu → CEO → Giám đốc Marketing → SEO (catalog + câu khách hỏi thật) → Nội dung (`after`) → Giám đốc review 2 vòng → lịch đăng → **đăng lên website thật** → Owner gỡ → bài học. Creative và CRO thêm vào chuỗi khi có công cụ tạo ảnh (Q-I6) và GA4 |
 | IT-REC-01…03 | Giết worker giữa task → lease hết hạn → worker khác tiếp tục từ checkpoint, công cụ có tác động không chạy lần hai; khởi động lại toàn hệ thống trong lúc có `WAITING_APPROVAL` → vẫn chờ đúng; scheduler chạy bù |
 | IT-DB-01…03 | Migration up/down trên Postgres thật; RLS: phiên `agent:seo_agent` không đọc được `agent:ads_agent`; vai trò audit không có UPDATE/DELETE |
 | IT-VEC-01…02 | pgvector HNSW trả đúng láng giềng gần trên bộ dữ liệu chuẩn; job nhúng lại khi đổi model embedding |
