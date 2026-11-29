@@ -20,9 +20,14 @@ PRODUCTS = [
         "name": "Trà gừng mật ong",
         "category_id": 1,
         "info_version": 1,
+        "keywords": "tra gung, ginger tea",
+        "short_desc": "Ấm bụng, dễ uống cho ngày se lạnh.",
+        "usage_guide": "Hãm 1 túi với 200ml nước sôi trong 5 phút.",
         "skus": [{"variant_label": "Hộp 20 túi", "list_price": 65000}],
     }
 ]
+# câu khách hỏi trợ lý website mà chưa có câu trả lời (website thật trả trong /api/sync/catalog)
+UNANSWERED = [{"question": "Trà gừng mật ong pha với sữa tươi được không?", "n": 3}]
 published: dict[str, dict] = {}
 
 
@@ -49,7 +54,16 @@ class H(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         if self.path == "/api/sync/catalog" and self._auth("read"):
-            self._json(200, {"products": PRODUCTS, "published_faqs": [], "published_blogs": []})
+            self._json(
+                200,
+                {
+                    "categories": [{"id": 1, "name": "Trà túi lọc"}],
+                    "products": PRODUCTS,
+                    "published_faqs": [],
+                    "published_blogs": [],
+                    "unanswered_questions": UNANSWERED,
+                },
+            )
         elif self.path == "/__published":
             self._json(200, published)
         elif not self.path.startswith("/api/sync/catalog"):

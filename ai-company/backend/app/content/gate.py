@@ -131,8 +131,10 @@ def check(
     meta: str = "",
     catalog: dict[str, Any] | None = None,
     product_ids: list[int] | None = None,
+    existing: list[str] | None = None,
 ) -> GateResult:
-    """Kiểm tra tất định. `catalog` = dữ liệu website mới nhất (để đối chiếu giá); None thì mọi con số giá đều bị chặn."""
+    """Kiểm tra tất định. `catalog` = dữ liệu website mới nhất (để đối chiếu giá và bài đã đăng); None thì mọi con số giá đều bị chặn.
+    `existing` = tiêu đề bài cùng loại đang chờ đăng/đã đăng ở phía nền tảng (chống trùng)."""
     from app.integrations.website import prices
 
     r = GateResult()
@@ -165,7 +167,23 @@ def check(
     for topic, words in cfg.owner_topics.items():
         if topic not in r.topics and any(_has(low, folded, w) for w in words):
             r.topics.append(topic)
+    on_site = [str(f.get("question") or "") for f in (catalog or {}).get("published_faqs") or []] if kind == "faq" else []
+    on_site += [str(b.get("title") or "") for b in (catalog or {}).get("published_blogs") or []] if kind == "blog" else []
+    dup = next((x for x in [*on_site, *(existing or [])] if similar_title(title, x)), None)
+    if dup:
+        r.blocked.append(f'trùng bài đã có: "{dup[:120]}"')
     return r
+
+
+def similar_title(a: str, b: str) -> bool:
+    """Hai tiêu đề gần như trùng: giống hệt sau khi bỏ dấu, hoặc ≥ 80% từ chung (Jaccard, tiêu đề từ 3 từ trở lên)."""
+    fa, fb = " ".join(fold(plain(a)).split()), " ".join(fold(plain(b)).split())
+    if not fa or not fb:
+        return False
+    if fa == fb:
+        return True
+    wa, wb = set(fa.split()), set(fb.split())
+    return min(len(wa), len(wb)) >= 3 and len(wa & wb) / len(wa | wb) >= 0.8
 
 
 class RiskOut(BaseModel):
@@ -207,8 +225,12 @@ async def evaluate(
     use_classifier: bool = True,
     agent_key: str | None = None,
     task_id: str | None = None,
+    queue_statuses: tuple[str, ...] = ("scheduled", "publishing", "published"),
+    exclude_queue_id: str | None = None,
 ) -> GateResult:
-    """Kiểm tra đầy đủ: tất định (giá đối chiếu catalog website) + bộ phân loại (nếu bật và chưa bị chặn)."""
+    """Kiểm tra đầy đủ: tất định (giá đối chiếu catalog website, chống trùng bài) + bộ phân loại (nếu bật và chưa bị chặn).
+
+    Chống trùng so với bài trên website và bài trong hàng chờ (`queue_statuses`), trừ bài của chính task này / chính dòng hàng chờ."""
     from app.integrations import website
 
     cfg = await store.get_setting(conn, "content_gate")
@@ -217,7 +239,20 @@ async def evaluate(
         cat = await website.catalog(conn, fresh=fresh_catalog)
     except AppError:
         cat = None
-    r = check(cfg, kind=kind, title=title, body=body, meta=meta, catalog=cat, product_ids=product_ids)
+    from app.core import db
+
+    existing = []
+    if queue_statuses:
+        existing = [
+            str(x["title"])
+            for x in await db.all_(
+                conn,
+                "SELECT title FROM publish_queue WHERE kind = :k AND status = ANY(:s) AND task_id IS DISTINCT FROM CAST(:t AS uuid) "
+                "AND id IS DISTINCT FROM CAST(:q AS uuid) ORDER BY created_at DESC LIMIT 500",
+                {"k": kind, "s": list(queue_statuses), "t": task_id, "q": exclude_queue_id},
+            )
+        ]
+    r = check(cfg, kind=kind, title=title, body=body, meta=meta, catalog=cat, product_ids=product_ids, existing=existing)
     if cat is None and r.prices_found:
         r.blocked.append("không đọc được giá trên website để đối chiếu")
     if r.ok and use_classifier and cfg.use_classifier:

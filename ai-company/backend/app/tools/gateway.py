@@ -128,6 +128,7 @@ async def _invoke(
         if extra:
             base = ctx or PolicyCtx()
             ctx = replace(base, extra_tags=tuple(dict.fromkeys((*base.extra_tags, *extra))))
+    ctx = replace(ctx or PolicyCtx(), invocation_key=idempotency_key)
     decision = await authorize(conn, agent_key, tool_id, action, ctx)
     if decision.kind == "deny":
         await _save(idempotency_key, status="denied", error_code="POLICY_DENIED", error=decision.reason, finished_at=datetime.now(UTC))

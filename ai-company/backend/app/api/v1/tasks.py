@@ -30,7 +30,11 @@ LIST_COLS = (
     "t.id, t.parent_id, t.root_id, t.depth, t.title, t.task_type, t.status, t.priority, t.assigned_agent, a.display_name AS agent_name, "
     "a.department, t.created_by, t.deadline, t.budget_usd, t.spent_usd, t.graph_node, t.wait_kind, t.attempt, t.max_attempts, "
     "t.error_code, t.error, t.result_summary, t.created_at, t.updated_at, t.finished_at, "
-    "(SELECT count(*) FROM tasks c WHERE c.parent_id = t.id) AS children"
+    "(SELECT count(*) FROM tasks c WHERE c.parent_id = t.id) AS children, "
+    "(SELECT coalesce(ua.display_name, u.assigned_agent) FROM task_dependencies d JOIN tasks u ON u.id = d.depends_on "
+    "LEFT JOIN agents ua ON ua.agent_key = u.assigned_agent WHERE d.task_id = t.id AND t.status = 'PENDING' "
+    "AND u.parent_id IS NOT DISTINCT FROM t.parent_id AND u.status <> 'COMPLETED' ORDER BY u.created_at LIMIT 1) AS waiting_for, "
+    "(SELECT s.state FROM agent_status s WHERE s.agent_id = a.id) AS agent_state"
 )
 
 
@@ -193,9 +197,10 @@ class TaskIn(BaseModel):
     priority: int = Field(default=2, ge=0, le=3)
     requires_approval: bool = False
     requires_review: bool = False
-    task_type: Literal["generic", "faq", "blog"] = "generic"
+    task_type: Literal["generic", "faq", "blog", "goal"] = "generic"
     publish: bool = False  # FAQ/blog: viết xong, Giám đốc Marketing review, rồi vào lịch xuất bản (ADR-16)
     product_id: int | None = Field(default=None, ge=1)
+    allow_publish: bool = True  # mục tiêu (goal): chuỗi giao việc bên dưới có được đăng FAQ/blog không (vẫn đủ 5 lớp chặn)
 
 
 @router.post("/tasks", status_code=201)
@@ -207,6 +212,15 @@ async def task_create(body: TaskIn, conn: AsyncConnection = Depends(db.get_db), 
     publish = body.publish and body.task_type in ("faq", "blog")
     if publish and body.agent == "marketing_director":
         raise AppError("TASK_REVIEWER_SELF", "Giám đốc Marketing là người review bài đăng; giao viết cho Nội dung hoặc SEO.", 422)
+    inp: dict[str, Any] = (
+        {"publish": True, "product_id": body.product_id} if publish else ({"product_id": body.product_id} if body.product_id else {})
+    )
+    if body.task_type == "goal":  # Owner giao mục tiêu: CEO (hoặc giám đốc) tự chia việc xuống các phòng (SRS §6, §12.7)
+        kind = await db.scalar(conn, "SELECT kind FROM agents WHERE agent_key = :a", {"a": body.agent})
+        if kind not in ("executive", "director"):
+            raise AppError("TASK_GOAL_AGENT", "Mục tiêu giao cho AI CEO hoặc một giám đốc; chuyên viên nhận việc cụ thể.", 422)
+        inp = {"goal": True, "allow_publish": body.allow_publish}
+        crit.append({"type": "required_fields", "fields": ["summary"], "description": "có báo cáo tóm tắt cho Owner"})
     t = await engine.create(
         conn,
         title=body.title,
@@ -222,9 +236,7 @@ async def task_create(body: TaskIn, conn: AsyncConnection = Depends(db.get_db), 
         reviewer="agent:marketing_director" if publish else ("owner" if body.requires_review else None),
         autonomy_max=3,
         task_type=body.task_type,
-        input_data={"publish": True, "product_id": body.product_id}
-        if publish
-        else ({"product_id": body.product_id} if body.product_id else {}),
+        input_data=inp,
     )
     await engine.kick()
     return {"id": str(t["id"]), "status": t["status"]}

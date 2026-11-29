@@ -70,7 +70,7 @@ Cột "Khả dụng" cho biết agent làm được gì **khi chưa có tích h�
 |---|---|---|---|---|---|
 | Việc chính | Nghiên cứu từ khóa, đối thủ, ý định tìm kiếm; kế hoạch SEO; bản nháp bài; đề xuất kỹ thuật/on-page/liên kết nội bộ; theo dõi GSC | Bài web, bài Facebook, kịch bản TikTok/livestream, email, lịch nội dung | Xu hướng, lịch đăng, hiệu suất, tương tác, đề xuất chiến dịch | Phân tích chiến dịch, đề xuất ngân sách, CPA/ROAS/CAC, bản nháp chiến dịch, đề xuất điều chỉnh | Banner, ảnh sản phẩm, poster, prompt tạo hình, video quảng cáo theo **Brand Guidelines** |
 | Model | R-mid, W-vi | W-vi; dự phòng L | R-mid, C | R-mid | W-vi (prompt), công cụ tạo ảnh/video qua Tool Gateway |
-| Công cụ | `web.search`, `web.fetch` (cách ly), `gsc.read`, `site.crawl` (chỉ site mình), `site.catalog`, `site.draft(blog/faq)` | `site.catalog`, `doc.write`, `content_calendar.*`, `image.generate` (nháp), `site.draft` | `social.read_metrics`, `trend.research`, `content_calendar.*` | `ads.read_metrics`, `ads.create_draft_campaign` | `image.generate`, `image.edit`, `video.generate`, `brand.assets.read`, `asset.store` |
+| Công cụ | `web.search`, `web.fetch` (cách ly), `gsc.read`, `site.crawl` (chỉ site mình), `site.catalog`, `site.faq` (FAQ đã đăng + câu khách hỏi chưa có trả lời), `site.draft(blog/faq)` | `site.catalog`, `doc.write`, `content_calendar.*`, `image.generate` (nháp), `site.draft` | `social.read_metrics`, `trend.research`, `content_calendar.*` | `ads.read_metrics`, `ads.create_draft_campaign` | `image.generate`, `image.edit`, `video.generate`, `brand.assets.read`, `asset.store` |
 | KPI | Tỉ lệ duyệt bản nháp; click/hiển thị GSC của trang đã tối ưu (so với trước, cửa sổ 28 ngày); số lỗi kỹ thuật đã sửa | Tỉ lệ duyệt nguyên văn; hiệu suất bài đã đăng (đo bởi Data Analyst) | Tương tác/lượt tiếp cận các bài đã duyệt; độ chính xác dự báo xu hướng | ROAS/CPA của đề xuất *được áp dụng* so với trước; tỉ lệ đề xuất được duyệt | Tỉ lệ duyệt; tỉ lệ vi phạm brand guideline (kiểm tất định: màu, logo, font) |
 | Luật cứng | Không bịa số liệu tìm kiếm khi chưa có nguồn dữ liệu; tự xuất bản chỉ trong hạn mức (ADR-16) | Không khẳng định công dụng chữa bệnh; giá lấy từ website lúc hiển thị; tự xuất bản chỉ khi Director đã review và qua Content Gate | Không tự đăng bài | **Không tự tăng ngân sách vượt hạn mức** (SRS); không bật chiến dịch | Không dùng hình người thật hoặc thương hiệu khác; mọi tài nguyên phải gắn nhãn "AI tạo" trong kho |
 | Khả dụng | ◐ (đủ khi có GSC) | ✅ | ⛔ cần API nền tảng | ⛔ cần API quảng cáo | ◐ (cần dịch vụ tạo ảnh/video, Q-I6) |
@@ -120,6 +120,15 @@ Message chuẩn theo đúng schema SRS §6.1. Bổ sung các trường:
 **Hợp đồng giao việc:** mỗi `task_request` bắt buộc có `success_criteria` đo được, ngân sách, hạn chót và cấp tự chủ tối đa. Thiếu một trong các trường này thì Task Engine từ chối tạo task.
 
 **Chống vòng lặp:** độ sâu cây tối đa 4; mỗi task tối đa 6 task con; cùng một cặp (người giao, người nhận, loại việc) gửi lại quá 3 lần trong 1 giờ thì bị chặn và báo cấp trên.
+
+**Mục tiêu của Owner (Sprint 4c-1):** Owner giao *mục tiêu* (`task_type = goal`) cho AI CEO hoặc một giám đốc, không giao cho chuyên viên. Tiêu chí mặc định là "có báo cáo tóm tắt" (`summary`). Hộp "Cho phép đăng FAQ/blog" (`allow_publish`) quyết định cả cây việc bên dưới có được đăng bài hay không. Mục tiêu xong thì báo cáo gửi Owner qua Telegram.
+
+**Giao việc nối tiếp (`after`, Sprint 4c-1):** trong cùng một kế hoạch, bước `task.delegate` sau có thể ghi `after: [số thứ tự bước trước]` (vd Giám đốc giao SEO lập dàn ý ở bước 1, Nội dung viết ở bước 2 với `after: [1]`).
+- Runtime đổi số bước thành mã việc con (tất định, chạy lại cho cùng kết quả). Công cụ chỉ cho chờ việc **anh em do chính việc đó giao**.
+- Việc sau ở `PENDING` tới khi việc trước xong, rồi nhận **kết quả của việc trước làm đầu vào** (trong thẻ `<du_lieu>`, ghi rõ nếu việc trước đã đọc dữ liệu bên ngoài chưa xác minh). Dashboard hiện "Chờ kết quả của …".
+- Việc trước bị hủy, lỗi hết lượt, hoặc không tạo được thì việc sau bị hủy (`UPSTREAM_NOT_DONE`), không viết "mù". Cấp trên không chờ mãi.
+
+**Luật đăng bài trong chuỗi giao việc (Q-A1):** việc FAQ/blog có `input.publish = true` thì người review **luôn** là Giám đốc Marketing, kể cả khi CEO giao thẳng cho chuyên viên. Không giao việc đăng bài cho chính Giám đốc Marketing. Việc gốc tắt `allow_publish` (hoặc cấp tự chủ dưới L3) thì bài chỉ được viết, không đăng. `site.publish` kiểm lại: lượt review "duyệt" gần nhất phải của Giám đốc Marketing (hoặc chính Owner).
 
 ## 6. Giải quyết bất đồng (SRS §6.3)
 

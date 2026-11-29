@@ -19,6 +19,11 @@ PRODUCTS = [
         "name": "Trà gừng mật ong",
         "category_id": 1,
         "info_version": 3,
+        "keywords": "tra gung, ginger tea",
+        "short_desc": "Ấm bụng, dễ uống cho ngày se lạnh.",
+        "ingredients": "Gừng sẻ sấy lạnh 70%, mật ong sấy khô 20%, cam thảo 10%.",
+        "usage_guide": "Hãm 1 túi với 200ml nước sôi trong 5 phút.",
+        "allergens": "Chứa mật ong.",
         "skus": [{"variant_label": "Hộp 20 túi", "list_price": 65000}],
     },
     {"id": 2, "name": "Trà sen Tây Hồ", "category_id": 1, "info_version": 1, "skus": [{"variant_label": "Hộp 100g", "list_price": 180000}]},
@@ -32,6 +37,8 @@ class FakeSite:
         self.published: dict[str, dict[str, Any]] = {}  # client_ref → bài
         self.drafts: list[dict[str, Any]] = []
         self.unpublished: list[int] = []
+        self.blogs: list[dict[str, Any]] = []  # bài blog nhân viên đã đăng (để AI không viết trùng)
+        self.unanswered: list[dict[str, Any]] = []  # câu khách hỏi trợ lý website mà chưa có câu trả lời
         self.calls: list[str] = []
         self.down = False
 
@@ -48,7 +55,17 @@ class FakeSite:
         if path == "/api/sync/catalog":
             if auth != "Bearer key-read-xxxxxxxxxxxxxxxxxxxx":
                 return self._err(403, "FORBIDDEN", "Khóa không có quyền catalog:read.")
-            return httpx.Response(200, json={"products": self.products, "published_faqs": [], "published_blogs": []})
+            return httpx.Response(
+                200,
+                json={
+                    "categories": [{"id": 1, "name": "Trà túi lọc"}],
+                    "products": self.products,
+                    "published_faqs": [],
+                    "published_blogs": self.blogs
+                    + [{"title": p["title"], "product_id": None} for p in self.published.values() if p["kind"] == "blog"],
+                    "unanswered_questions": self.unanswered,
+                },
+            )
         if path == "/api/sync/drafts":
             if auth != "Bearer key-drafts-xxxxxxxxxxxxxxxxxx":
                 return self._err(403, "FORBIDDEN", "Khóa không có quyền drafts:write.")

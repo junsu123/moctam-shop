@@ -27,6 +27,7 @@ class Criterion(BaseModel):
     n: int | None = None
     text: str | list[str] | None = None
     values: list[str] | None = None
+    plain: bool | None = None  # min_len/max_len: đo chữ hiển thị, không tính thẻ HTML
     description: str | None = None
 
 
@@ -40,6 +41,12 @@ class DelegateIn(BaseModel):
     deadline_hours: float = Field(gt=0, le=720)
     input: dict[str, Any] = Field(default_factory=dict)
     priority: int = Field(default=2, ge=0, le=3)
+    after: list[int] = Field(
+        default_factory=list,
+        max_length=5,
+        description="số thứ tự các bước task.delegate TRƯỚC trong cùng kế hoạch mà việc này phải chờ; việc này nhận kết quả của chúng",
+    )
+    after_tasks: list[str] = Field(default_factory=list, max_length=5, description="runtime tự điền từ `after`, không cần ghi")
 
 
 class DelegateOut(BaseModel):
@@ -79,6 +86,8 @@ async def _delegate(ctx: ToolCtx, inp: DelegateIn) -> DelegateOut:
     if inp.agent not in await allowed_receivers(ctx.conn, ctx.agent_key):
         raise AppError("DELEGATE_NOT_ALLOWED", f"{ctx.agent_key} không được giao việc cho {inp.agent}.", 403)
     parent = await engine.get(ctx.conn, ctx.task_id, lock=True)
+    after = await _check_after(ctx, inp)
+    child_input, reviewer, publish_note = await _publish_rules(ctx, inp, parent)
     deadline = datetime.now(UTC) + timedelta(hours=inp.deadline_hours)
     await engine.check_child(ctx.conn, parent, inp.budget_usd, exclude=str(uuid.uuid5(NS, ctx.idempotency_key)))
     child = str(uuid.uuid5(NS, ctx.idempotency_key))
@@ -100,17 +109,85 @@ async def _delegate(ctx: ToolCtx, inp: DelegateIn) -> DelegateOut:
             "success_criteria": [c.model_dump(exclude_none=True) for c in inp.success_criteria],
             "budget_usd": inp.budget_usd,
             "deadline": (min(deadline, parent["deadline"]) if parent["deadline"] else deadline).isoformat(),
-            "input": inp.input,
+            "input": child_input,
             "priority": inp.priority,
             "requires_review": True,
-            "reviewer": f"agent:{ctx.agent_key}",
+            "reviewer": reviewer,
             "autonomy_max": int(parent["autonomy_max"]),
+            "after_tasks": after,
         },
     )
-    await engine.log_event(
-        ctx.conn, ctx.task_id, "delegated", f"Giao cho {inp.agent}: {inp.title}", agent=ctx.agent_key, data={"child": child}
-    )
+    txt = f"Giao cho {inp.agent}: {inp.title}" + (" (làm sau khi việc trước xong)" if after else "") + publish_note
+    await engine.log_event(ctx.conn, ctx.task_id, "delegated", txt, agent=ctx.agent_key, data={"child": child, "after": after})
     return DelegateOut(task_id=child, agent=inp.agent, message_id=mid)
+
+
+PUBLISH_REVIEWER = "marketing_director"  # Q-A1: bài FAQ/blog chỉ được đăng khi Giám đốc Marketing đã review đạt
+
+
+async def publish_allowed(conn: Any, task: dict[str, Any]) -> tuple[bool, str]:
+    """Chuỗi giao việc được đăng bài khi: cấp tự chủ ≥ L3 (site.publish) và việc gốc của Owner không tắt `allow_publish`."""
+    if int(task["autonomy_max"]) < 3:
+        return False, "cấp tự chủ của việc dưới L3"
+    root = await db.one(conn, "SELECT input_data FROM tasks WHERE id = :r", {"r": task["root_id"]})
+    if root is not None and (root["input_data"] or {}).get("allow_publish") is False:
+        return False, "Owner không cho đăng bài ở mục tiêu này"
+    return True, ""
+
+
+async def _publish_rules(ctx: ToolCtx, inp: DelegateIn, parent: dict[str, Any]) -> tuple[dict[str, Any], str, str]:
+    """FAQ/blog có `publish`: người review luôn là Giám đốc Marketing (kể cả khi CEO giao thẳng); việc gốc không cho đăng thì chỉ viết."""
+    child_input = dict(inp.input)
+    reviewer = f"agent:{ctx.agent_key}"
+    if not (inp.task_type in ("faq", "blog") and child_input.get("publish")):
+        return child_input, reviewer, ""
+    if inp.agent == PUBLISH_REVIEWER:
+        raise AppError("DELEGATE_REVIEWER_SELF", "Giám đốc Marketing là người review bài đăng; giao viết cho Nội dung hoặc SEO.", 422)
+    ok, why = await publish_allowed(ctx.conn, parent)
+    if not ok:
+        child_input["publish"] = False
+        return child_input, reviewer, f" (chỉ viết, không đăng: {why})"
+    return child_input, f"agent:{PUBLISH_REVIEWER}", " (đăng sau khi Giám đốc Marketing review)"
+
+
+async def _check_after(ctx: ToolCtx, inp: DelegateIn) -> list[str]:
+    """Việc nối tiếp (SRS §6.2: SEO → Nội dung): chỉ được chờ việc ANH EM do chính task này giao (đã tạo hoặc đang chờ tạo).
+
+    `after` (số thứ tự bước) do runtime đổi thành `after_tasks`; còn sót `after` chưa đổi được = trỏ sai bước."""
+    if len(inp.after_tasks) < len(inp.after):
+        raise AppError(
+            "DELEGATE_AFTER_INVALID", "`after` phải trỏ tới bước task.delegate đã làm xong TRƯỚC bước này trong cùng kế hoạch.", 422
+        )
+    deps = list(dict.fromkeys(inp.after_tasks))
+    for d in deps:
+        try:
+            uuid.UUID(d)
+        except ValueError:
+            raise AppError("DELEGATE_AFTER_INVALID", "Mã việc cần chờ không hợp lệ.", 422) from None
+        ok = await db.scalar(
+            ctx.conn,
+            "SELECT EXISTS (SELECT 1 FROM tasks WHERE id = CAST(:d AS uuid) AND parent_id = CAST(:p AS uuid)) OR EXISTS (SELECT 1 FROM "
+            "agent_messages WHERE task_id = CAST(:p AS uuid) AND message_type = 'task_request' AND status <> 'failed' "
+            "AND payload->>'task_id' = CAST(:d AS text))",
+            {"d": d, "p": ctx.task_id},
+        )
+        if not ok:
+            raise AppError("DELEGATE_AFTER_INVALID", "Chỉ chờ được việc do chính việc này giao đi.", 422)
+    return deps
+
+
+def resolve_after(step_input: dict[str, Any], results: list[dict[str, Any]], step_no: int) -> dict[str, Any]:
+    """Runtime: đổi `after: [số bước]` thành mã việc con của các bước giao việc trước đó (tất định, chạy lại cho cùng kết quả)."""
+    out = dict(step_input)
+    ids = []
+    for n in out.get("after") or []:
+        if isinstance(n, int) and 1 <= n < step_no and n <= len(results):
+            r = results[n - 1]
+            if r.get("tool") == "task" and r.get("action") == "delegate" and r.get("status") == "succeeded" and r.get("output"):
+                ids.append(str(r["output"]["task_id"]))
+    if out.get("after"):
+        out["after_tasks"] = ids
+    return out
 
 
 class ShareIn(BaseModel):

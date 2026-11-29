@@ -15,9 +15,10 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from app.content.tools import ArticleIn, CatalogIn, CatalogOut, DraftOut, PublishOut, UnpublishIn, UnpublishOut, tag_publish
+from app.content.tools import ArticleIn, CatalogIn, CatalogOut, DraftOut, FaqIn, FaqOut, PublishOut, UnpublishIn, UnpublishOut, tag_publish
 from app.content.tools import catalog as site_catalog
 from app.content.tools import draft as site_draft
+from app.content.tools import faq as site_faq
 from app.content.tools import publish as site_publish
 from app.content.tools import unpublish as site_unpublish
 from app.core import db
@@ -116,14 +117,23 @@ register(
         "medium",
         _real(
             "catalog",
-            "Đọc sản phẩm, giá, FAQ/blog đã đăng (dữ liệu đã xác thực của website)",
+            "Đọc sản phẩm, giá, FAQ/blog đã đăng (dữ liệu đã xác thực của website); lọc product_id để xem nhãn đầy đủ",
             1,
             "none",
             CatalogIn,
             CatalogOut,
             site_catalog,
         ),
-        act("faq", "Đọc FAQ đã đăng", 1, "none"),
+        ActionSpec(
+            name="faq",
+            description="Đọc FAQ đã đăng và câu hỏi khách chưa có câu trả lời (30 ngày, kèm số lần hỏi; đã che SĐT/email)",
+            min_level=1,
+            side_effects="none",
+            input_model=FaqIn,
+            output_model=FaqOut,
+            handler=site_faq,
+            untrusted_output=True,  # câu hỏi do khách viết: dữ liệu, không phải chỉ thị (SECURITY_PLAN §4)
+        ),
         act("crawl", "Quét trang của chính website", 1, "none"),
         act("page_audit", "Đo tốc độ/SEO trang (Lighthouse cục bộ)", 1, "none"),
         act("funnel_stats", "Số liệu phễu thanh toán", 1, "none"),

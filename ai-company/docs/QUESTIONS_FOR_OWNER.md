@@ -132,3 +132,9 @@ Anh/chị xem ở hPanel → Cơ sở dữ liệu, hoặc phpMyAdmin (dòng "Ser
 Nếu là MariaDB từ 11.6 trở lên: khi hai khách cùng mua món cuối cùng, một người sẽ thấy lỗi chung thay vì "hết hàng" (không bán vượt kho). Cần sửa luồng đặt hàng của website.
 - *Mặc định:* MariaDB 10.x như máy dev. Có trả lời thì sửa trong một PR riêng của `web/`.
 
+**🟡 (Sprint 4) Q-W3. Trợ lý chat trên website đôi khi trả lời nhầm câu FAQ. Có sửa trong một PR riêng của `web/` không?**  
+Phát hiện khi chạy chuỗi 4c-1 trên website thật (dữ liệu seed). Ví dụ khách hỏi "Cà phê phin giấy dùng với máy pha được không?", trợ lý trả lời bằng câu FAQ "Cà phê có tẩm ướp hương liệu không?" ("Không. Cà phê của xưởng rang mộc 100%…").
+Hai hệ quả:
+- khách nhận câu trả lời sai ý;
+- câu hỏi được ghi là "đã trả lời bằng FAQ", nên không vào danh sách "câu khách hỏi chưa có trả lời". SEO không thấy nhu cầu này để viết bài.
+- *Mặc định:* sửa trong PR riêng của `web/`: nâng ngưỡng khớp FAQ (bắt buộc khớp tên sản phẩm hoặc đủ từ khóa chính); không chắc thì trả "chưa có câu trả lời" và ghi lại câu hỏi.

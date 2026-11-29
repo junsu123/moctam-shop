@@ -218,8 +218,10 @@ async def test_tool06_approval_flow_and_digest(granted: AsyncConnection) -> None
 
 
 async def test_unconfigured_tool_and_real_tools(conn: AsyncConnection) -> None:
-    r = await invoke(conn, agent_key="content_agent", tool_id="site", action="faq", input={}, idempotency_key="n-1")
+    r = await invoke(conn, agent_key="content_agent", tool_id="content_calendar", action="read", input={}, idempotency_key="n-1")
     assert r.status == "failed" and r.error_code == "NOT_CONFIGURED" and "chưa được kết nối" in str(r.error)
+    f = await invoke(conn, agent_key="content_agent", tool_id="site", action="faq", input={}, idempotency_key="n-1b")
+    assert f.status == "failed" and f.error_code == "NOT_CONFIGURED" and "Cài đặt → Website" in str(f.error)
     # Có tích hợp nhưng chưa nhập địa chỉ/khóa website → NOT_CONFIGURED, không giả kết quả
     article = {
         "kind": "faq",

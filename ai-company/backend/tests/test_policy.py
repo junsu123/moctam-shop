@@ -92,6 +92,18 @@ async def test_pol06_daily_limit(conn: AsyncConnection) -> None:
     assert d.kind == "deny" and d.rule == "daily_limit" and "2/2" in d.reason
 
 
+async def test_pol06b_daily_limit_does_not_count_the_call_itself(conn: AsyncConnection) -> None:
+    """Tool Gateway ghi lời gọi ('running') TRƯỚC khi hỏi Policy Engine: hạn mức 2/ngày phải cho đủ 2 lần (lỗi cũ: lần 2 bị chặn)."""
+    from app.tools.gateway import invoke
+
+    await grant(conn, "content_agent", "signals", "read", 1, limits={"per_day": 2})
+    a = await invoke(conn, agent_key="content_agent", tool_id="signals", action="read", input={}, idempotency_key="lim-1")
+    b = await invoke(conn, agent_key="content_agent", tool_id="signals", action="read", input={}, idempotency_key="lim-2")
+    c = await invoke(conn, agent_key="content_agent", tool_id="signals", action="read", input={}, idempotency_key="lim-3")
+    assert (a.status, b.status) == ("succeeded", "succeeded")
+    assert c.status == "denied" and "2/2" in str(c.error)
+
+
 async def test_pol07_taint_external_needs_approval(conn: AsyncConnection) -> None:
     tainted = PolicyCtx(tainted=True)
     d = await authorize(conn, "content_agent", "site", "draft", tainted)  # tác động ra ngoài (website)

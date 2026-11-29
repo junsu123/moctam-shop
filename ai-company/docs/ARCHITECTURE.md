@@ -250,6 +250,7 @@ Mỗi quyết định nêu: lý do, ưu điểm, nhược điểm, chi phí vậ
   Cả ba đặc biệt hợp với máy cá nhân hay tắt và với việc duyệt qua Telegram.
 - **Thiết kế:**
   - Mỗi agent có một **đồ thị nhận thức** (BRAIN_SPEC §4): `recall → plan → policy_check → act → verify → submit → reflect`. Mỗi quy trình liên agent là một **đồ thị tổ chức** (vd "mục tiêu Owner → CEO → Director → chuyên viên → review").
+    - *Thực tế từ Sprint 4c-1:* đồ thị tổ chức không phải một đồ thị LangGraph riêng. Nó là **cây task** trong Task Engine: mỗi task chạy đồ thị nhận thức của agent nhận việc. Thứ tự giữa các chuyên viên là phụ thuộc `task_dependencies` (`after`). Kết quả đi lên qua `wait_children`, đi ngang qua đầu vào "việc làm trước" ở nút `load`. Một nguồn sự thật (bảng `tasks`), khởi động lại vẫn chạy tiếp như mọi task khác.
   - `thread_id` của LangGraph = `tasks.id`. Checkpoint lưu bằng PostgresSaver trong *schema riêng* `langgraph` của cùng CSDL.
   - **Quy tắc hai nguồn trạng thái:** bảng `tasks` là *góc nhìn nghiệp vụ* (trạng thái SRS, người giao, hạn chót, kết quả). Checkpoint là *trạng thái thực thi* (đang ở nút nào, biến của đồ thị). Mỗi nút đồ thị cập nhật `tasks` qua một hàm duy nhất có khóa phiên bản. Mỗi nút có tác động ra ngoài đều mang khóa chống trùng (`task_id:node:attempt`), nên chạy lại từ checkpoint không gây trùng.
   - Một job đối soát chạy mỗi 5 phút: task `IN_PROGRESS` mà không có worker và checkpoint đã dừng quá thời hạn thì được đưa lại vào hàng đợi; checkpoint mồ côi thì đánh dấu và báo.

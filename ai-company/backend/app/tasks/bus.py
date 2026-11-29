@@ -84,6 +84,16 @@ async def _on_task_request(conn: AsyncConnection, m: dict[str, Any]) -> None:
 
     p = m["payload"]
     deadline = datetime.fromisoformat(p["deadline"]) if p.get("deadline") else None
+    deps = [str(d) for d in p.get("after_tasks") or []]
+    for d in deps:  # việc làm trước không bao giờ được tạo → việc này cũng không tạo (task cha không chờ mãi)
+        lost = await db.scalar(
+            conn,
+            "SELECT NOT EXISTS (SELECT 1 FROM tasks WHERE id = CAST(:d AS uuid)) AND EXISTS (SELECT 1 FROM agent_messages "
+            "WHERE message_type = 'task_request' AND status = 'failed' AND payload->>'task_id' = CAST(:d AS text))",
+            {"d": d},
+        )
+        if lost:
+            raise AppError("UPSTREAM_NOT_CREATED", "Việc làm trước không tạo được nên việc này không tạo.", 422)
     await engine.create(
         conn,
         task_id=p["task_id"],  # id định trước: giao lại message không tạo task thứ hai
@@ -103,6 +113,7 @@ async def _on_task_request(conn: AsyncConnection, m: dict[str, Any]) -> None:
         autonomy_max=int(p.get("autonomy_max", 2)),
         budget_usd=float(p.get("budget_usd", 0)),
         parent_id=str(m["task_id"]) if m["task_id"] else None,
+        depends_on=deps,
     )
 
 
@@ -214,10 +225,19 @@ async def dispatch(limit: int = 50) -> int:
 
                     await engine.log_event(conn, str(m["task_id"]), "message_failed", f"Không giao được {m['message_type']}: {err}")
                     if m["message_type"] == "task_request":  # task con không tạo được: task cha không chờ mãi
+                        child = str(m["payload"].get("task_id"))
                         await db.execute(
                             conn,
                             "DELETE FROM task_dependencies WHERE task_id = :p AND depends_on = CAST(:c AS uuid)",
-                            {"p": m["task_id"], "c": m["payload"].get("task_id")},
+                            {"p": m["task_id"], "c": child},
                         )
+                        later = await db.all_(  # việc anh em đang chờ việc này: hủy, không chờ mãi
+                            conn,
+                            "SELECT d.task_id FROM task_dependencies d JOIN tasks t ON t.id = d.task_id WHERE d.depends_on = CAST(:c AS uuid) "
+                            "AND t.status NOT IN ('COMPLETED','CANCELLED')",
+                            {"c": child},
+                        )
+                        for w in later:
+                            await engine.cancel(conn, str(w["task_id"]), actor="system:bus", reason="việc làm trước không tạo được")
                         await engine.promote(conn, str(m["task_id"]))
     return done
