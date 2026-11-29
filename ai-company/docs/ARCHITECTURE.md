@@ -184,6 +184,7 @@ Owner chọn chạy toàn bộ trên máy cá nhân (Q-A2, Q-A3). Đây cũng l�
 | ↳ Redis/Valkey | ~150 MB |
 | ↳ API + worker agent (gồm lịch tự động, đối soát) + Telegram + worker trí nhớ (Python, LangGraph) | ~2 GB (worker trí nhớ ~90 MB, Sprint 3; worker agent ~135 MB khi rảnh, giới hạn 384 MB, Sprint 4a) |
 | ↳ Dashboard Next.js (bản build production, không chạy dev server) | ~400 MB |
+| ↳ *Chỉ khi chạy bằng `chay.cmd`/`chay.sh` (thư mục gốc):* website chạy thử (MariaDB `innodb_buffer_pool_size=128M` 384 MB, PHP 256 MB, cron 64 MB) | ~0,7 GB (giới hạn); website thật trên Hostinger không tốn RAM máy |
 | ↳ Dự phòng | ~2 GB |
 
 - Số worker mặc định là 2. Mỗi worker chạy nhiều agent theo kiểu async: agent chủ yếu chờ API, nên 2 worker đủ cho 15 agent.

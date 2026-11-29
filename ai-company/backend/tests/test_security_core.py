@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from pathlib import Path
 
 import pyotp
 import pytest
@@ -98,3 +99,53 @@ def test_cli_setup_token_and_verify_audit(env: None, capsys: pytest.CaptureFixtu
     assert "Mã thiết lập:" in capsys.readouterr().out
     assert cli.main(["verify-audit"]) == 0
     assert "nguyên vẹn" in capsys.readouterr().out
+
+
+def test_cli_connect_local_website(env: None, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """`chay.ps1`/`chay.sh` nối website chạy thử: lần đầu ghi địa chỉ + 3 khóa (mã hóa, có audit); chạy lại không đổi gì;
+    khóa đổi (CSDL website làm lại) thì cập nhật; Owner đã nối website khác thì giữ nguyên; không có tệp thì bỏ qua."""
+    import asyncio
+    import json
+
+    from app import cli
+    from app.core import db
+    from app.domain import store
+
+    keys = {"read_key": "xk_" + "r" * 48, "drafts_key": "xk_" + "d" * 48, "publish_key": "xk_" + "p" * 48}
+    f = tmp_path / "website.json"
+    f.write_text(json.dumps({"base_url": "http://web:8080", **keys}), encoding="utf-8")
+
+    async def state() -> tuple[str, dict[str, str | None], int]:
+        async with db.engine().connect() as c:
+            w = await store.get_setting(c, "website")
+            sec = {k: await store.get_secret(c, f"website.{k}") for k in keys}
+            n = await db.scalar(c, "SELECT count(*) FROM audit_logs WHERE action = 'website.local_connected'")
+        await db.dispose()
+        return w.base_url, sec, int(n or 0)  # type: ignore[attr-defined]
+
+    assert cli.main(["connect-website", "--file", str(tmp_path / "khong-co.json")]) == 0
+    assert "bỏ qua" in capsys.readouterr().out
+    assert cli.main(["connect-website", "--file", str(f)]) == 0
+    assert "đã cập nhật địa chỉ, khóa read, khóa drafts, khóa publish" in capsys.readouterr().out
+    assert asyncio.run(state()) == ("http://web:8080", keys, 1)
+    assert cli.main(["connect-website", "--file", str(f)]) == 0
+    assert "đã nối sẵn" in capsys.readouterr().out
+    assert asyncio.run(state())[2] == 1
+    keys["publish_key"] = "xk_" + "q" * 48
+    f.write_text(json.dumps({"base_url": "http://web:8080", **keys}), encoding="utf-8")
+    assert cli.main(["connect-website", "--file", str(f)]) == 0
+    assert "đã cập nhật khóa publish" in capsys.readouterr().out
+    assert asyncio.run(state()) == ("http://web:8080", keys, 2)
+
+    async def owner_sets_real_site() -> None:
+        async with db.engine().begin() as c:
+            await store.put_setting(c, "website", store.Website(base_url="https://xuongtramoc.vn"), "user:o")
+        await db.dispose()
+
+    asyncio.run(owner_sets_real_site())
+    f.write_text(json.dumps({"base_url": "http://web:8080", **{k: "xk_" + "z" * 48 for k in keys}}), encoding="utf-8")
+    assert cli.main(["connect-website", "--file", str(f)]) == 0
+    assert "giữ nguyên" in capsys.readouterr().out
+    assert asyncio.run(state()) == ("https://xuongtramoc.vn", keys, 2)
+    f.write_text("{hỏng", encoding="utf-8")
+    assert cli.main(["connect-website", "--file", str(f)]) == 1

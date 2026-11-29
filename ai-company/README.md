@@ -6,7 +6,9 @@ Nền tảng nhiều agent AI vận hành như một công ty marketing cho xư�
 
 ## Chạy trên máy Windows của Owner
 
-Xem hướng dẫn đầy đủ ở [docs/CAI-DAT-WINDOWS.md](docs/CAI-DAT-WINDOWS.md). Tóm tắt:
+**Một lệnh cho cả website chạy thử + AI Company:** bấm đúp `chay.cmd` ở thư mục gốc của repo (Linux/WSL: `./chay.sh`). Xem `README.md` ở thư mục gốc.
+
+Chỉ chạy AI Company (nối website thật trên Hostinger): xem hướng dẫn đầy đủ ở [docs/CAI-DAT-WINDOWS.md](docs/CAI-DAT-WINDOWS.md). Tóm tắt:
 
 ```powershell
 cd C:\moctam-shop\ai-company

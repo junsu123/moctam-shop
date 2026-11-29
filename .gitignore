@@ -9,3 +9,4 @@ ai/office/
 ai/STOP
 __pycache__/
 .pytest_cache/
+.env
