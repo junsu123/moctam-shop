@@ -20,6 +20,8 @@ from app.content import publishing
 from app.core import db
 from app.core.config import get_settings
 from app.core.logging import setup_logging
+from app.evaluation import service as evaluation
+from app.knowledge import brand  # noqa: F401 — duyệt giọng văn thương hiệu
 from app.tasks import bus, engine, graph, hooks, reconcile, scheduler  # noqa: F401 — hooks: đăng ký xử lý phê duyệt
 
 log = logging.getLogger("aico.worker")
@@ -32,6 +34,8 @@ def worker_id() -> str:
 
 _last_publish = 0.0
 _last_phase = 0.0
+_last_eval = 0.0
+EVAL_EVERY_S = 15  # việc vừa xong được chấm trong vài chục giây; không có gì chờ thì không gọi model
 
 
 async def housekeeping(force: bool = False) -> None:
@@ -103,6 +107,10 @@ async def main() -> None:
                 last_reconcile = time.monotonic()
                 if rep.requeued or rep.timed_out:
                     log.info("Đối soát: nhận lại %d, quá giờ %d", len(rep.requeued), len(rep.timed_out))
+            global _last_eval  # noqa: PLW0603
+            if time.monotonic() - _last_eval > EVAL_EVERY_S:  # Evaluation Service: chấm việc đã kết thúc (gọi model giám khảo)
+                _last_eval = time.monotonic()
+                await evaluation.run_pending()
             for t in await claim(wid, s.worker_concurrency - len(running)):
                 job = asyncio.create_task(graph.execute(t, wid))
                 running.add(job)

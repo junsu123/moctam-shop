@@ -4,7 +4,7 @@ Hướng dẫn cho Claude Code khi làm việc trong thư mục này. Đọc h�
 
 ## Trạng thái dự án
 
-**ĐÃ DUYỆT KIẾN TRÚC (26/11/2026 22:43) · ĐÃ XONG: SPRINT 3 (Memory System) · ĐANG LÀM: SPRINT 4 (Orchestration + lát cắt dọc), chia 4a/4b/4c-1/4c-2; 4a (Task Engine + runtime), 4b (tự xuất bản FAQ/blog) và 4c-1 (chuỗi CEO → Giám đốc → SEO → Nội dung trên dữ liệu thật) xong; còn 4c-2.**
+**ĐÃ DUYỆT KIẾN TRÚC (26/11/2026 22:43) · ĐÃ XONG: SPRINT 4 (Orchestration + lát cắt dọc: 4a, 4b, 4c-1, 4c-2; còn số liệu chi phí 1 tuần chạy thật, cần Owner) · TIẾP THEO: SPRINT 5 (Learning Engine), chờ Owner bảo bắt đầu.**
 
 Owner ưu tiên **trang quản trị trọn gói** (Control Center) có sớm. Thứ tự Sprint ghi trong `docs/IMPLEMENTATION_PLAN.md` §3.
 - Chỉ làm việc của Sprint hiện tại. Việc của Sprint sau thì ghi vào `docs/progress/` thay vì làm luôn.
@@ -66,6 +66,7 @@ Lệnh kiểm tra:
 - Ghi sổ chi phí, bộ đếm đăng nhập sai, cảnh báo, lời gọi công cụ và quyết định chính sách bằng **kết nối riêng commit ngay**: lỗi trả về sẽ rollback giao dịch của request. Không gọi Model Gateway hay Tool Gateway trong giao dịch đã ghi audit (khóa advisory của audit).
 - Đọc/ghi trí nhớ thay agent chỉ qua `app.memory` (`store`, `retrieval`), luôn **trong giao dịch** (`store.acting_as` đặt `SET LOCAL ROLE` + phạm vi; ngoài giao dịch thì dừng với `RLS_NOT_ACTIVE`). Không viết truy vấn trí nhớ trực tiếp bỏ qua `acting_as`.
 - Giao việc nối tiếp giữa chuyên viên dùng `after` của `task.delegate` (phụ thuộc trong `task_dependencies`); không tự viết vòng chờ. Việc sau nhận kết quả việc trước ở nút `load` (`runtime.upstream`).
+- Điểm của agent chỉ do `app.evaluation` chấm (người làm không tự chấm). Rubric ở `app/evaluation/rules.yaml`: sửa thì tăng `version`. Hỏi ý kiến nhiều agent dùng `consult` của `task.delegate`; quyết định đi qua `app.tasks.collab`.
 - Đổi trạng thái task chỉ qua `app.tasks.engine.transition` (CSDL có trigger chặn chuyển sai). LangGraph chỉ được dùng trong `app/tasks/graph.py`; nút đồ thị nằm ở `app/tasks/runtime.py`, mọi tác động trong nút phải chống trùng (chạy lại từ checkpoint là chuyện bình thường).
 - Agent chỉ tác động ra ngoài qua `app.tools.gateway.invoke` (Policy Engine + khóa chống trùng). Thêm công cụ: khai báo trong `app/tools/catalog.py`; công cụ chưa có tích hợp để `handler=None` (trả `NOT_CONFIGURED`).
 - Gọi website chỉ qua `app.integrations.website` (khóa theo phạm vi, mã lỗi của website giữ nguyên). Mọi bài ra website phải qua `app.content.gate` và hàng chờ `app.content.publishing`; không gọi `/api/sync/publish` ở chỗ khác.

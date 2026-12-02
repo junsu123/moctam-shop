@@ -18,7 +18,9 @@ import { useApi } from "@/lib/use-api";
 const TABS = ["cho-duyet", "da-xu-ly"] as const;
 type Tab = (typeof TABS)[number];
 const msg = (x: unknown) => (x instanceof ApiError ? (x.code === "REAUTH_CANCELLED" ? "" : x.message) : "Có lỗi, thử lại.");
-const SUBJECT: Record<string, string> = { brain: "Bộ não", tool_call: "Dùng công cụ" };
+const SUBJECT: Record<string, string> = { brain: "Bộ não", tool_call: "Dùng công cụ", task_output: "Kết quả việc", brand_voice: "Giọng văn thương hiệu" };
+
+type Dispute = { session_id: string; topic: string; options: { agent: string; option: string; rationale: string; score: number }[] };
 
 function left(iso: string): string {
   const ms = new Date(iso).getTime() - Date.now();
@@ -179,7 +181,38 @@ function ApprovalCard({ a, onChange, actionable }: { a: Approval; onChange: () =
           <p className="alert warn">Phiên bản này đổi quy tắc cốt lõi hoặc quyền công cụ của agent. Xem kỹ các dòng bên dưới trước khi duyệt.</p>
         )}
       </div>
-      {Array.isArray(a.payload.diff) ? (
+      {typeof a.payload.document === "string" ? (
+        <div className="card-body">
+          <div className="doc-text" tabIndex={0} aria-label="Toàn văn cần duyệt">
+            {a.payload.document.split("\n").map((l, i) =>
+              l.startsWith("## ") ? (
+                <h4 key={i}>{l.slice(3)}</h4>
+              ) : l.startsWith("# ") ? (
+                <h3 key={i}>{l.slice(2)}</h3>
+              ) : l.trim() ? (
+                <p key={i}>{l}</p>
+              ) : null,
+            )}
+          </div>
+        </div>
+      ) : Array.isArray(a.payload.disputes) && a.payload.disputes.length > 0 ? (
+        <div className="card-body stack">
+          {(a.payload.disputes as Dispute[]).map((d) => (
+            <div key={d.session_id}>
+              <p>
+                <strong>{d.topic}</strong>
+              </p>
+              <ul className="plain-list">
+                {d.options.map((o) => (
+                  <li key={o.agent}>
+                    <strong>{o.agent}</strong>: {o.option} <span className="muted">(điểm bằng chứng {Math.round(Number(o.score) * 100)}/100). {o.rationale}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      ) : Array.isArray(a.payload.diff) ? (
         <DiffTable changes={a.payload.diff} />
       ) : a.payload.input !== undefined ? (
         <div className="card-body">

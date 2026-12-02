@@ -3,6 +3,7 @@
 - Task IN_PROGRESS mà lease đã hết (worker chết): báo lại và đánh thức worker; worker kế tiếp nhận và chạy tiếp từ checkpoint.
 - Task quá `timeout_at` mà không còn worker giữ: chuyển lỗi TIMEOUT (thử lại nếu còn lượt).
 - Yêu cầu duyệt hết hạn: hủy (im lặng không phải đồng ý), task đang chờ được đánh thức để kết thúc.
+- Task còn ở WAITING_APPROVAL mà yêu cầu duyệt đã có kết quả (vd duyệt ở tiến trình không gắn hook): đánh thức (lưới an toàn).
 - Checkpoint mồ côi (không có task tương ứng): báo; checkpoint của task đã đóng quá 30 ngày: dọn.
 - Task quá hạn chót mà chưa xong: báo một lần.
 """
@@ -27,6 +28,7 @@ class Report:
     timed_out: list[str] = field(default_factory=list)
     approvals_expired: int = 0
     orphan_checkpoints: list[str] = field(default_factory=list)
+    woken: list[str] = field(default_factory=list)
     pruned_checkpoints: int = 0
     overdue: list[str] = field(default_factory=list)
 
@@ -52,6 +54,14 @@ async def run() -> Report:
             await engine.fail(c, str(r["id"]), "TIMEOUT", "Quá thời gian cho phép", actor="system:reconcile")
             rep.timed_out.append(str(r["id"]))
         await engine.promote(c)
+        for r in await db.all_(
+            c,
+            "SELECT t.id FROM tasks t WHERE t.status = 'WAITING_APPROVAL' AND NOT EXISTS (SELECT 1 FROM approvals a WHERE a.status = 'pending' "
+            "AND ((a.subject_type = 'task_output' AND a.subject_id = CAST(t.id AS text)) OR (a.subject_type = 'tool_call' AND a.subject_id IN "
+            "(SELECT idempotency_key FROM tool_invocations WHERE task_id = CAST(t.id AS text))))) FOR UPDATE SKIP LOCKED",
+        ):
+            await engine.wake(c, str(r["id"]), actor="system:reconcile", reason="yêu cầu duyệt đã có kết quả")
+            rep.woken.append(str(r["id"]))
         for r in await db.all_(
             c,
             "SELECT id, title FROM tasks WHERE deadline < now() AND status NOT IN ('COMPLETED','CANCELLED') "

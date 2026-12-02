@@ -371,6 +371,7 @@ async def unpublish(conn: AsyncConnection, item_id: str, *, actor: str, reason: 
     if it["status"] in ("scheduled", "blocked"):  # chưa lên website: chỉ hủy
         await _set(conn, it["id"], status="cancelled", retracted_by=actor, retract_reason=reason)
         await audit.record(conn, actor, "publish.cancelled", f"publish:{item_id}", {"reason": reason[:300]})
+        await _rescore(conn, it["task_id"])
         return dict(await db.one(conn, "SELECT * FROM publish_queue WHERE id = :i", {"i": it["id"]}) or {})
     if it["status"] != "published" or not it["content_id"]:
         raise AppError("PUBLISH_NOT_LIVE", "Bài này chưa ở trên website.", 409)
@@ -390,6 +391,7 @@ async def unpublish(conn: AsyncConnection, item_id: str, *, actor: str, reason: 
         confidence=0.9,
     )
     await notify.enqueue(conn, "publish", f"🗑️ Đã gỡ: {it['title'][:200]}. Lý do: {reason[:300]}", dedupe_key=f"retracted:{it['id']}")
+    await _rescore(conn, it["task_id"])
     if actor.startswith(("user:", "telegram:")):
         await step_down_if_needed(conn)
     return dict(await db.one(conn, "SELECT * FROM publish_queue WHERE id = :i", {"i": it["id"]}) or {})
@@ -415,6 +417,14 @@ async def feedback(conn: AsyncConnection, item_id: str, *, actor: str, text: str
         confidence=0.9,
     )
     await audit.record(conn, actor, "publish.feedback", f"publish:{item_id}", {"text": text[:300]})
+    await _rescore(conn, it["task_id"])
+
+
+async def _rescore(conn: AsyncConnection, task_id: Any) -> None:
+    """Phản hồi của Owner đến sau khi việc đã xong: Evaluation Service chấm lại việc đó."""
+    from app.evaluation import service as evaluation
+
+    await evaluation.mark_dirty(conn, str(task_id) if task_id else None)
 
 
 # ------------------------------------------------------------------ giai đoạn

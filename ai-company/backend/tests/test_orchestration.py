@@ -514,3 +514,125 @@ async def test_faq_blog_self_check_measures_text_like_gate(office: FakeModel) ->
     problems, _ = check(tags_only, crit)
     assert problems and "không tính thẻ HTML" in problems[0]  # thẻ HTML không được tính là nội dung
     assert check({"title": "x", "body": "<p>" + "chữ " * 250 + "</p>"}, crit) == ([], [])
+
+
+def test_gate_checks_label_percent_and_pack_size() -> None:
+    """Đối chiếu nhãn website (4c-2): % thành phần và quy cách nêu trong bài phải đúng nhãn/quy cách đang bán."""
+    from app.content.gate import GateConfig, check
+
+    cat = {
+        "products": [
+            {"id": 1, "ingredients": "Gừng sẻ sấy lạnh 70%, mật ong sấy khô 20%, cam thảo 10%.",
+             "skus": [{"variant_label": "Hộp 20 túi x 2g", "list_price": 65000}, {"variant_label": "Túi 50 túi x 2g", "list_price": 145000}]},
+        ]
+    }  # fmt: skip
+    body = "Trà có gừng sẻ 70% và mật ong 20%. Bạn chọn hộp 20 túi hoặc túi 50 túi, pha 1 túi với 200ml nước. " * 12
+    ok = check(GateConfig(), kind="blog", title="Trà gừng", body=body, catalog=cat, product_ids=[1])
+    assert not any("nhãn" in b or "quy cách" in b for b in ok.blocked), ok.blocked
+    bad = check(
+        GateConfig(), kind="blog", title="Trà gừng", body=body + " Gừng sẻ chiếm 80%, có cả hộp 30 túi.", catalog=cat, product_ids=[1]
+    )
+    assert "thành phần không khớp nhãn: Gừng sẻ 80% (nhãn ghi 70%)" in bad.blocked
+    assert "quy cách không có trên website: hộp 30 túi" in bad.blocked
+
+
+# ------------------------------------------------------------------ IT-ORCH-01: "Tìm khách sỉ" (SRS §12.7)
+async def test_it_orch_01_wholesale_leads_need_owner_approval_to_contact(
+    api: AsyncClient, owner: OwnerSession, office: FakeModel, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Owner → AI CEO → Data Analyst (tiêu chí) rồi Giám đốc Kinh doanh (`after`) → Sales Intelligence (tìm web) → review từng cấp →
+    báo cáo Owner + chờ Owner duyệt trước khi liên hệ. Tìm kiếm web chưa có tích hợp: test thay bằng kết quả cố định (chỉ trong tests/)."""
+    from dataclasses import replace
+
+    from pydantic import BaseModel
+
+    from app.core import db
+    from app.domain import approvals
+    from app.tools.spec import REGISTRY
+
+    class Hits(BaseModel):
+        results: list[dict[str, str]]
+
+    async def fake_search(ctx: Any, inp: Any) -> Hits:
+        return Hits(results=[{"title": f"Quán trà {i} Hà Nội", "url": f"https://vi-du.test/quan-{i}"} for i in range(1, 5)])
+
+    monkeypatch.setitem(REGISTRY["web"].actions, "search", replace(REGISTRY["web"].actions["search"], handler=fake_search))
+    goal = "Tìm 100 khách sỉ cho trà túi lọc"
+
+    def script(agent: str, phase: str, title: str, prompt: str) -> dict[str, Any] | None:
+        if title.startswith("Review: "):
+            return done({"verdict": "approve", "notes": "Đạt tiêu chí."})
+        if agent == "ai_ceo":
+            if phase == "plan":
+                crit = [{"type": "required_fields", "fields": ["summary"]}]
+                return steps(
+                    ("task", "delegate", {"agent": "data_analyst", "title": "Tiêu chí khách sỉ tiềm năng", "task_type": "analysis",
+                                          "success_criteria": [{"type": "required_fields", "fields": ["criteria"]}], "budget_usd": 0.2, "deadline_hours": 24}),
+                    ("task", "delegate", {"agent": "sales_director", "title": "Danh sách khách sỉ theo tiêu chí", "task_type": "leads",
+                                          "after": [1], "success_criteria": crit, "budget_usd": 0.6, "deadline_hours": 48}),
+                )  # fmt: skip
+            sd = _data(prompt, 'Việc giao cho sales_director "')
+            return composed(
+                {"summary": "Đã có danh sách khách sỉ, chờ anh/chị duyệt trước khi liên hệ.", "leads": sd["output"]["leads"]},
+                confidence=0.9,
+            )
+        if agent == "data_analyst":
+            if phase == "plan":
+                return steps(("site", "aggregates", {}))
+            return composed(
+                {"criteria": ["quán trà, quán cà phê, văn phòng", "Hà Nội trước"], "data_gaps": ["site.aggregates chưa kết nối"]}
+            )
+        if agent == "sales_director":
+            if phase == "plan":
+                assert "Kết quả của việc làm trước" in prompt and "quán trà" in prompt  # nhận tiêu chí của Data Analyst
+                return steps(
+                    ("task", "delegate", {"agent": "sales_intelligence", "title": "Tìm khách sỉ trên web", "task_type": "leads",
+                                          "success_criteria": [{"type": "min_items", "field": "leads", "n": 3},
+                                                               {"type": "items_have", "field": "leads", "fields": ["name", "source_url"]}],
+                                          "budget_usd": 0.3, "deadline_hours": 24}),
+                )  # fmt: skip
+            si = _data(prompt, 'Việc giao cho sales_intelligence "')
+            return composed({"summary": f"{len(si['output']['leads'])} khách sỉ có nguồn", "leads": si["output"]["leads"]})
+        if agent == "sales_intelligence":
+            if phase == "plan":
+                return steps(("web", "search", {"q": "quán trà Hà Nội"}))
+            hits = _data(prompt, "web.search → succeeded")["results"]
+            leads = [{"name": h["title"], "source_url": h["url"]} for h in hits]
+            if "Tự kiểm tra" not in prompt:
+                leads[-1]["source_url"] = ""  # lần đầu có một dòng thiếu nguồn: tự kiểm tra bắt
+            return composed({"leads": leads})
+        return None
+
+    office.script = script
+    r = await api.post(
+        "/api/v1/tasks", headers=owner.h,
+        json={"agent": "ai_ceo", "title": goal, "task_type": "goal", "requires_approval": True, "budget_usd": 2.0, "allow_publish": False},
+    )  # fmt: skip
+    assert r.status_code == 201, r.text
+    root = r.json()["id"]
+    await drain(250)
+    tree = {
+        x["assigned_agent"]: x
+        for x in await rows("SELECT * FROM tasks WHERE root_id = CAST(:r AS uuid) AND task_type <> 'review'", {"r": root})
+    }
+    assert set(tree) == {"ai_ceo", "data_analyst", "sales_director", "sales_intelligence"}
+    assert tree["sales_intelligence"]["parent_id"] == tree["sales_director"]["id"]
+    assert tree["sales_director"]["started_at"] >= tree["data_analyst"]["finished_at"]
+    inv = await rows(
+        "SELECT tool_id, action, status, error_code FROM tool_invocations WHERE task_id = :t", {"t": str(tree["data_analyst"]["id"])}
+    )
+    assert inv == [{"tool_id": "site", "action": "aggregates", "status": "failed", "error_code": "NOT_CONFIGURED"}]  # không giả số liệu
+    si_ev = [
+        x["event"]
+        for x in await rows("SELECT event FROM task_logs WHERE task_id = :t ORDER BY id", {"t": tree["sales_intelligence"]["id"]})
+    ]
+    assert "verify_failed" in si_ev  # dòng thiếu nguồn bị bắt trước khi nộp
+    assert all(x["source_url"] for x in tree["sales_intelligence"]["output_data"]["leads"])
+    assert tree["ai_ceo"]["status"] == "WAITING_APPROVAL"  # báo cáo Owner, chưa liên hệ ai khi Owner chưa duyệt
+    ap = (await rows("SELECT id, payload FROM approvals WHERE status = 'pending' AND subject_type = 'task_output'"))[0]
+    assert len(ap["payload"]["output"]["leads"]) == 4
+    async with db.engine().begin() as c:
+        await approvals.decide(c, str(ap["id"]), True, "user:owner", "Liên hệ 4 quán này")
+    await drain(40)
+    assert (await task(root))["status"] == "COMPLETED"
+    assert await rows("SELECT 1 FROM notifications WHERE kind = 'report' AND text LIKE '%báo cáo mục tiêu%'")

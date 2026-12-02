@@ -16,10 +16,11 @@ import { actor, BRAIN_STATE, CALL_STATUS, DECISION, DEPT, LEVEL, LEVEL_TONE, MOD
 import { useApi } from "@/lib/use-api";
 import { DiffTable } from "@/components/diff-table";
 import { MemoryBrowser, MemoryPreview } from "@/components/memory";
+import { AgentEvaluationTab } from "@/components/evaluation";
 import { TaskTable } from "@/components/tasks";
 import type { TaskRow } from "@/lib/api";
 
-const TABS = ["ho-so", "viec", "bo-nao", "quyen", "tri-nho", "lich-su"] as const;
+const TABS = ["ho-so", "viec", "danh-gia", "bo-nao", "quyen", "tri-nho", "lich-su"] as const;
 type Tab = (typeof TABS)[number];
 const msg = (x: unknown) => (x instanceof ApiError ? (x.code === "REAUTH_CANCELLED" ? "" : x.message) : "Có lỗi, thử lại.");
 
@@ -97,6 +98,7 @@ export default function AgentPage() {
         tabs={[
           { id: "ho-so", label: "Hồ sơ" },
           { id: "viec", label: "Việc" },
+          { id: "danh-gia", label: "Đánh giá" },
           { id: "bo-nao", label: "Bộ não" },
           { id: "quyen", label: "Quyền công cụ", count: a.permissions.length },
           { id: "tri-nho", label: "Trí nhớ" },
@@ -118,6 +120,8 @@ export default function AgentPage() {
           <PermissionsTab a={a} />
         ) : tab === "viec" ? (
           <AgentTasks agentKey={a.agent_key} />
+        ) : tab === "danh-gia" ? (
+          <AgentEvaluationTab agentKey={a.agent_key} />
         ) : tab === "tri-nho" ? (
           <>
             <MemoryPreview agent={a.agent_key} />
@@ -302,7 +306,7 @@ function BrainTab({ a, onChange }: { a: AgentDetail; onChange: () => Promise<voi
     try {
       const items = await api<{ agent_key: string; status: string; detail: string }[]>("/brains/sync", { method: "POST" });
       const mine = items.find((i) => i.agent_key === a.agent_key);
-      const proposed = items.filter((i) => i.status === "proposed").length;
+      const proposed = items.filter((i) => i.status === "proposed" || (i.agent_key === "brand_voice" && i.status === "pending")).length;
       const errors = items.filter((i) => i.status === "error");
       if (errors.length) toast(`Lỗi bộ não: ${errors.map((e) => `${e.agent_key}: ${e.detail}`).join(" | ")}`, "error");
       else toast(proposed ? `Có ${proposed} phiên bản mới chờ duyệt.` : `Không có thay đổi${mine ? "" : ""}.`);
