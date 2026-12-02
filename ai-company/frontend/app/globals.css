@@ -470,3 +470,69 @@ fieldset.form-grid > legend { grid-column: 1 / -1; padding: 0; margin-bottom: 4p
 .gates { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 4px; font-size: .9286rem; }
 .gates li::before { content: "✓ "; color: var(--success); font-weight: 600; }
 .gates li.bad::before { content: "✗ "; color: var(--danger); }
+
+/* ================= văn phòng 3D (Sprint 5d) ================= */
+.o3-layout { display: grid; gap: 16px; }
+.o3-main { display: grid; gap: 10px; min-width: 0; }
+.o3-toolbar { gap: 8px; }
+.o3-stage { position: relative; height: clamp(440px, calc(100vh - 230px), 760px); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; background: #E4EAE5; }
+.o3-canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+.o3-canvas:active { cursor: grabbing; }
+.o3-labels { position: absolute; inset: 0; pointer-events: none; }
+.o3-loading, .o3-failed { display: grid; place-items: center; height: 100%; padding: 24px; color: var(--text-2); text-align: center; }
+.o3-failed { height: auto; min-height: 160px; background: var(--warn-soft); color: var(--warn); }
+.o3-side { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; align-items: start; }
+.o3-pop { position: absolute; left: 12px; top: 12px; z-index: 2; display: flex; align-items: center; gap: 10px; max-width: calc(100% - 24px); padding: 6px 6px 6px 14px; border-radius: var(--radius); background: rgb(255 255 255 / .95); border: 1px solid var(--border); box-shadow: var(--shadow-pop); font-size: .9286rem; }
+.o3-pop a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.o3-pointer { cursor: pointer; }
+.o3-tag::before { content: ""; display: none; width: 10px; height: 10px; border-radius: 50%; background: var(--text-3); border: 2px solid #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / .15); }
+.o3-tag[data-tone="work"]::before { background: var(--info); }
+.o3-tag[data-tone="wait"]::before { background: var(--warn); }
+.o3-tag[data-tone="meet"]::before { background: var(--primary); }
+.o3-tag[data-tone="idle"]::before { background: #A0764F; }
+.o3-far .o3-tag:not(.sel):not(.hover) { padding: 0; border: 0; background: none; box-shadow: none; }
+.o3-far .o3-tag:not(.sel):not(.hover)::before { display: block; }
+.o3-far .o3-tag:not(.sel):not(.hover) > * { display: none; }
+.o3-tag[data-tone="idle"] span { display: none; }
+.o3-tag.hover, .o3-tag.sel { z-index: 5; }
+.o3-below { margin-top: 16px; }
+.o3-su .badge, .o3-sel .badge { justify-self: start; }
+.o3-sel .step-tag { margin-left: 6px; }
+.o3-row-sel { background: var(--primary-soft); }
+.o3-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--text-3); }
+.o3-dot.working { background: var(--info); }
+.o3-dot.waiting { background: var(--warn); }
+.o3-dot.meeting { background: var(--primary); }
+.o3-dot.idle { background: #A0764F; }
+.o3-dot.away { background: var(--border-strong); }
+.linklike { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: var(--primary-text); cursor: pointer; text-align: left; }
+.linklike:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+/* nhãn nổi trên cảnh 3D (CSS2DRenderer) */
+.o3-tag { display: grid; justify-items: center; gap: 1px; padding: 2px 8px 3px; border-radius: 8px; background: rgb(255 255 255 / .92); border: 1px solid var(--border); box-shadow: 0 1px 3px rgb(10 30 20 / .12); font-size: 11px; line-height: 1.25; white-space: nowrap; }
+.o3-tag b { font-weight: 600; color: var(--text); }
+.o3-tag span { color: var(--text-2); font-size: 10px; }
+.o3-tag[data-tone="work"] span { color: var(--info); }
+.o3-tag[data-tone="wait"] span { color: var(--warn); }
+.o3-tag[data-tone="meet"] span { color: var(--primary-text); }
+.o3-tag.sel { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-soft); }
+.o3-bubble { max-width: 240px; padding: 6px 10px; border-radius: 12px; background: #FFFFFF; border: 1px solid var(--border-strong); box-shadow: var(--shadow-pop); font-size: 12px; line-height: 1.35; color: var(--text); white-space: normal; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; transform-origin: bottom center; }
+.o3-bubble[data-tone="msg"] { border-color: var(--info); background: var(--info-soft); }
+.o3-bubble[data-tone="meet"] { border-color: var(--primary); background: var(--primary-soft); }
+.o3-bubble[data-tone="chat"] { border-color: #D8B58F; background: #FFF6EA; }
+.o3-bubble[data-tone="ok"] { border-color: var(--primary); }
+.o3-room { padding: 3px 10px; border-radius: 6px; background: rgb(20 39 29 / .78); color: #F2F6F3; font-size: 12px; font-weight: 600; white-space: nowrap; letter-spacing: .01em; }
+.o3-away { padding: 2px 8px; border-radius: 6px; background: var(--neutral-soft); border: 1px dashed var(--border-strong); color: var(--text-2); font-size: 11px; white-space: nowrap; }
+.o3-tv { display: grid; justify-items: center; gap: 2px; min-width: 150px; padding: 6px 10px; color: #E8F5EC; font-size: 11px; text-align: center; }
+.o3-tv b { font-size: 13px; color: #9EE6B5; }
+
+/* biên bản giao ban */
+.su-table th[scope="row"] { display: grid; gap: 2px; min-width: 150px; font-weight: 600; }
+.su-table td { vertical-align: top; }
+.su-items { margin: 0; padding-left: 16px; display: grid; gap: 2px; font-size: .9286rem; }
+.su-absent { opacity: .6; }
+.sync-list li { align-items: flex-start; }
+.sync-main { display: grid; gap: 2px; min-width: 0; }
+.spin { animation: spin 1s linear infinite; }
+fieldset.field { border: 0; padding: 0; margin: 0; min-width: 0; }
+fieldset.field > legend { padding: 0; margin-bottom: 6px; font-weight: 500; }

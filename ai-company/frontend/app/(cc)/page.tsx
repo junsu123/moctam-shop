@@ -4,6 +4,7 @@ import { Activity, ArrowRight, Bot, Check, ClipboardCheck, Database, Inbox, Laye
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import { SyncStatusCard } from "@/components/sync-status";
 import { Badge, Bar, Card, Empty, ErrorAlert, Loading, PageHeader, STATE_TEXT } from "@/components/ui/primitives";
 import { api, ApiError, type AgentState, type EventItem, type Overview } from "@/lib/api";
 import { actorLabel, ago, dayLabel, usd } from "@/lib/format";
@@ -197,6 +198,7 @@ export default function OverviewPage() {
           </Card>
 
           <div className="stack">
+            <SyncStatusCard />
             <Card title="Tình trạng hệ thống" actions={<Badge tone={healthy ? "success" : "danger"}>{healthy ? "Ổn định" : "Có lỗi"}</Badge>} flush>
               <ul className="kv">
                 {Object.entries(ov.health.checks).map(([k, c]) => {

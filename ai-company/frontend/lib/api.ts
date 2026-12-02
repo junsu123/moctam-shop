@@ -634,3 +634,92 @@ export type ShadowRun = {
   error: string | null;
   finished_at: string | null;
 };
+
+// ---------------------------------------------------------------- văn phòng 3D (Sprint 5d)
+export type OfficeActivity = "working" | "waiting" | "idle" | "away" | "meeting";
+export type OfficeAgent = LiveAgent & {
+  reports_to: string | null;
+  activity: OfficeActivity;
+  last_done: { id: string; title: string; finished_at: string } | null;
+};
+export type OfficeInteraction = {
+  id: string;
+  type: string;
+  from: string;
+  to: string;
+  task_id: string | null;
+  task_title: string | null;
+  status: string;
+  at: string;
+};
+export type StandupItem = { id: string; title: string; status: TaskStatus };
+export type StandupPerson = {
+  agent_key: string;
+  display_name: string;
+  department: string;
+  kind: string;
+  state: AgentState;
+  present: boolean;
+  done: StandupItem[];
+  done_count: number;
+  doing: StandupItem[];
+  doing_count: number;
+  blocked: StandupItem[];
+  blocked_count: number;
+  spent_usd: number;
+};
+export type Standup = {
+  id: string;
+  day: string;
+  scheduled_at: string;
+  started_at: string;
+  ends_at: string;
+  status: "held" | "skipped";
+  trigger: "schedule" | "owner";
+  attendees: string[];
+  report: {
+    since?: string;
+    at?: string;
+    reason?: string;
+    people?: StandupPerson[];
+    totals?: { done: number; doing: number; blocked: number; spent_usd: number; present: number; absent: number };
+    need_owner?: { approvals: number; reviews: number; failed: number };
+  };
+  method_version: number;
+  created_by: string;
+  created_at: string;
+  active?: boolean;
+};
+export type OfficeScene = {
+  now: string;
+  agents: OfficeAgent[];
+  interactions: OfficeInteraction[];
+  standup: Standup | null;
+  next_standup_at: string | null;
+  standup_minutes: number;
+  need_owner: { approvals: number; reviews: number; failed: number };
+};
+export type OfficeSettings = { standup_enabled: boolean; standup_time: string; standup_minutes: number; standup_weekdays: number[] };
+
+export type SyncRun = {
+  id: string;
+  kind: "products" | "feedback";
+  trigger: "schedule" | "owner";
+  status: "queued" | "running" | "ok" | "not_configured" | "failed";
+  requested_by: string;
+  summary: Record<string, number>;
+  error_code: string | null;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+};
+export type SyncJob = {
+  kind: SyncRun["kind"];
+  label: string;
+  every_s: number;
+  last: SyncRun | null;
+  last_ok: SyncRun | null;
+  open: SyncRun | null;
+  next_at: string | null;
+};
+export type SyncStatus = { jobs: SyncJob[]; history: SyncRun[] };

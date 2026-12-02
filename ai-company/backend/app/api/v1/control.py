@@ -248,6 +248,10 @@ ACTION_TEXT = {
     "schedule.created": "tạo lịch tự động",
     "schedule.toggled": "bật/tắt lịch tự động",
     "schedule.deleted": "xóa lịch tự động",
+    "office.standup": "họp giao ban",
+    "office.standup_skipped": "lỡ họp giao ban (máy tắt)",
+    "settings.office": "đổi giờ họp giao ban",
+    "sync.requested": "yêu cầu đồng bộ dữ liệu website ngay",
 }
 
 

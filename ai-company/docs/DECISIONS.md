@@ -109,6 +109,14 @@
 | Bài bị gỡ | Thành "Bài học: bài bị gỡ" trong trí nhớ riêng của agent viết, kèm lý do; nhiều lần gỡ của Owner thì lùi giai đoạn | Kênh học từ phản hồi thật (BRAIN_SPEC §7); Learning Engine (Sprint 5) gom thành bài học chung |
 | Lịch đăng và từ điển | Chỉ vai trò `owner` sửa được; `manager` được tạm dừng và gỡ bài | Tạm dừng và gỡ là thao tác an toàn; nới lịch hay từ điển là nới kiểm soát |
 
+### Lần 6 (03/12/2026): Văn phòng 3D
+
+| Yêu cầu của Owner | Quyết định kỹ thuật | Tài liệu đổi |
+|---|---|---|
+| Văn phòng AI tự đồng bộ dữ liệu; Owner chỉ thao tác trên trang quản trị | Đồng bộ website theo lịch có sổ `sync_runs`, nút "Đồng bộ ngay" trên Tổng quan | `progress/sprint-5d.md` |
+| Màn hình xem văn phòng: mỗi agent một nhân vật hoạt hình 3D, phòng ban tách biệt, đi lại trao đổi, tụ họp cà phê | Trang `/van-phong` (three.js). Mọi hành động và lời nói lấy từ dữ liệu thật (tin nhắn giữa agent, việc vừa xong), không bịa | `progress/sprint-5d.md` |
+| Phòng họp, giao ban mỗi ngày 15 phút | Mặc định 8:30 giờ VN, 15 phút, đổi ở Cài đặt → Văn phòng. Biên bản tất định từ số liệu thật, không gọi model | `progress/sprint-5d.md` |
+
 ## 2. Còn mở
 
 | Mã | Câu hỏi | Mặc định nếu Owner không trả lời |
