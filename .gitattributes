@@ -1,0 +1,8 @@
+# Script chạy trong container Linux luôn xuống dòng LF (git trên Windows mặc định đổi sang CRLF làm hỏng shebang).
+*.sh   text eol=lf
+*.php  text eol=lf
+Dockerfile text eol=lf
+*.yml  text eol=lf
+# Tệp chạy trên Windows
+*.cmd  text eol=crlf
+*.ps1  text eol=crlf

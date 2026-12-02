@@ -1,0 +1,95 @@
+# CHẠY TOÀN BỘ trên máy bằng MỘT lệnh: chay.cmd (Windows, bấm đúp được) hoặc ./chay.sh (Linux/macOS/WSL).
+#   = AI Company (ai-company/docker-compose.yml, giữ nguyên) + website CHẠY THỬ (PHP 8.3 + MariaDB, dữ liệu mẫu),
+#     tự nối với nhau qua API đồng bộ bằng 3 khóa ít quyền nhất (đọc catalog, gửi nháp, xuất bản).
+# Website thật vẫn chạy trên Hostinger (install.sh). Owner đã nối website thật trong Cài đặt → AI Company giữ nguyên.
+# Cổng chỉ mở trên 127.0.0.1. RAM thêm so với ai-company: ~0,7 GB (web-db 384 MB, web 256 MB, web-cron 64 MB)
+#   → cả hệ thống ~3,8 GB khi chạy, dưới trần 6 GB của WSL2.
+# Mật khẩu: .env ở thư mục gốc (XUONG_DB_PASSWORD) và ai-company/.env; chay.cmd / chay.sh tự tạo nếu chưa có.
+name: aico   # trùng tên dự án của ai-company/docker-compose.yml: giữ nguyên dữ liệu nếu trước đây chạy riêng AI Company
+
+include:
+  - ai-company/docker-compose.yml
+
+x-web-env: &web_env
+  XUONG_DB_HOST: web-db
+  XUONG_DB_NAME: moctam
+  XUONG_DB_USER: moctam
+  XUONG_DB_PASSWORD: ${XUONG_DB_PASSWORD:?Thiếu XUONG_DB_PASSWORD trong .env ở thư mục gốc (chạy chay.cmd hoặc ./chay.sh để tự tạo)}
+  XUONG_BASE_URL: http://localhost:${XUONG_PORT:-8080}   # địa chỉ trình duyệt mở (link bài đăng, trang quản trị)
+  XUONG_INTERNAL_URL: http://web:8080                   # địa chỉ AI Company gọi API trong mạng Docker
+
+services:
+  web-db:
+    image: mariadb:10.11
+    environment:
+      MARIADB_DATABASE: moctam
+      MARIADB_USER: moctam
+      MARIADB_PASSWORD: ${XUONG_DB_PASSWORD:?Thiếu XUONG_DB_PASSWORD trong .env ở thư mục gốc}
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+    command: ["--innodb-buffer-pool-size=128M", "--max-connections=40", "--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    volumes: [xuong_db:/var/lib/mysql]
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    mem_limit: 384m         # buffer pool 128 MB
+    restart: unless-stopped
+
+  web-init:                 # chạy mỗi lần khởi động rồi thoát: cấu hình, tạo/nâng bảng, dữ liệu mẫu lần đầu, khóa API cho AI Company
+    build: ./web
+    image: aico-web:local
+    command: ["php", "docker/setup.php"]
+    environment: *web_env
+    volumes: [xuong_data:/data, xuong_uploads:/app/public_html/uploads, aico_handoff:/handoff]
+    depends_on:
+      web-db: { condition: service_healthy }
+    mem_limit: 128m
+    restart: "no"
+
+  web:                      # cửa hàng + trang quản trị website: http://localhost:8080 (máy chủ PHP tích hợp, 4 tiến trình)
+    build: ./web
+    image: aico-web:local
+    volumes: [xuong_data:/data, xuong_uploads:/app/public_html/uploads]
+    depends_on:
+      web-init: { condition: service_completed_successfully }
+    ports: ["127.0.0.1:${XUONG_PORT:-8080}:8080"]
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1:8080/api/health') === false ? 1 : 0);"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    mem_limit: 256m
+    restart: unless-stopped
+
+  web-cron:                 # tác vụ định kỳ của website mỗi 5 phút (hết hạn đơn, dọn sự kiện đồng bộ, dọn giới hạn tần suất)
+    build: ./web
+    image: aico-web:local
+    command: ["sh", "-c", "while :; do php bin/cron.php; sleep 300; done"]
+    volumes: [xuong_data:/data, xuong_uploads:/app/public_html/uploads]
+    depends_on:
+      web-init: { condition: service_completed_successfully }
+    healthcheck: { disable: true }
+    mem_limit: 64m
+    restart: unless-stopped
+
+  connect-website:          # chạy một lần: nối AI Company với website chạy thử (bỏ qua nếu Owner đã nối website khác)
+    build: ./ai-company/backend
+    env_file: [ai-company/.env]   # AICO_DB_PASSWORD, AICO_MASTER_KEY (cùng tệp với AI Company)
+    environment:
+      AICO_ENV: prod
+      AICO_REDIS_URL: redis://queue:6379/0
+    command: ["sh", "-c", "AICO_DATABASE_URL=postgresql+psycopg://aico:$${AICO_DB_PASSWORD}@db:5432/aico exec python -m app.cli connect-website --file /handoff/website.json"]
+    volumes: [aico_handoff:/handoff:ro]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      web-init: { condition: service_completed_successfully }
+    mem_limit: 256m
+    restart: "no"
+
+volumes:
+  xuong_db:
+  xuong_data:
+  xuong_uploads:
+  aico_handoff:

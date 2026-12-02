@@ -1,0 +1,6 @@
+app/config.php
+storage/
+frontend/node_modules/
+public_html/uploads/products/
+Dockerfile
+.dockerignore

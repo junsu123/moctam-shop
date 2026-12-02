@@ -2,10 +2,10 @@
 name: ai-company
 on:
   pull_request:
-    paths: ["ai-company/**", "web/**", ".github/workflows/ai-company.yml"]
+    paths: ["ai-company/**", "web/**", ".github/workflows/ai-company.yml", "docker-compose.yml", "chay.*", ".gitattributes"]
   push:
     branches: [main]
-    paths: ["ai-company/**", "web/**", ".github/workflows/ai-company.yml"]
+    paths: ["ai-company/**", "web/**", ".github/workflows/ai-company.yml", "docker-compose.yml", "chay.*", ".gitattributes"]
 permissions:
   contents: read
 
@@ -138,6 +138,44 @@ jobs:
       - name: Build image backend + frontend
         working-directory: ai-company
         run: AICO_DB_PASSWORD=ci AICO_MASTER_KEY=ci-ci-ci-ci-ci-ci-ci-ci-ci-ci-ci-ci docker compose build backend frontend
+
+  one-command:             # "chạy toàn bộ bằng một lệnh": ./chay.sh dựng website chạy thử + AI Company và tự nối
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lần đầu ./chay.sh (tự tạo .env, build, chờ sẵn sàng, nối website, in mã thiết lập)
+        run: |
+          ./chay.sh | tee /tmp/lan1.log
+          grep -q "Đã sẵn sàng" /tmp/lan1.log
+          grep -q "Website chạy thử http://web:8080: đã cập nhật địa chỉ, khóa read, khóa drafts, khóa publish" /tmp/lan1.log
+          grep -q "Mã thiết lập:" /tmp/lan1.log
+          test "$(stat -c %a ai-company/.env)" = 600
+      - name: Website chạy thử và AI Company nói chuyện được với nhau qua API
+        run: |
+          curl -fsS http://localhost:8080/api/health
+          curl -fsS http://127.0.0.1:3000/api/v1/health/ready
+          docker compose exec -T worker python - <<'PY'
+          import asyncio
+          from app.core import db
+          from app.integrations import website
+          async def main():
+              async with db.engine().connect() as c:
+                  cat = await website.catalog(c, fresh=True)
+              n = len(cat["products"])
+              assert n > 0, cat
+              print("AI Company đọc được", n, "sản phẩm từ website chạy thử")
+          asyncio.run(main())
+          PY
+      - name: Chạy lại không đổi gì (giữ dữ liệu, khóa còn hiệu lực), rồi dừng
+        run: |
+          ./chay.sh | tee /tmp/lan2.log
+          grep -q "Đã sẵn sàng" /tmp/lan2.log
+          grep -q "đã nối sẵn" /tmp/lan2.log
+          ./chay.sh dung
+      - name: Nhật ký khi lỗi
+        if: failure()
+        run: docker compose logs --tail 80
 
   secrets:
     runs-on: ubuntu-latest

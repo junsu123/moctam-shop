@@ -31,6 +31,8 @@ wsl --shutdown
 
 Sau đó mở lại Docker Desktop. Docker sẽ dùng tối đa **6 GB RAM**, để Windows và các phần mềm khác còn khoảng 10 GB. Tệp `.wslconfig` cũ (nếu có) được sao lưu trước khi ghi đè.
 
+> **Cách nhanh (một lệnh):** làm xong bước 1–3, rồi bấm đúp **`chay.cmd`** ở thư mục gốc của repo (`C:\moctam-shop\chay.cmd`). Lệnh này gộp bước 4–5, dựng thêm **website chạy thử** (`http://localhost:8080`, dữ liệu mẫu) và tự nối AI Company với nó. Dừng: `chay.cmd dung`. Bước 4–5 dưới đây là cách chỉ chạy AI Company, để nối với website thật trên Hostinger.
+
 ## 4. Tạo tệp bí mật `.env`
 
 ```powershell
@@ -75,4 +77,4 @@ Script giữ 14 bản trong `ai-company\backups` và chép thêm một bản ra 
 | "Cơ sở dữ liệu: Chưa sẵn sàng" | Đợi 1 phút sau khi khởi động; nếu vẫn lỗi: `docker compose logs db migrate` |
 | Docker báo lỗi WSL2 hoặc ảo hóa | Bật Intel VT-x trong BIOS; chạy `wsl --update` |
 | Máy chậm | Kiểm tra `.wslconfig` (bước 3); đóng bớt phần mềm nặng; cân nhắc nâng 32 GB RAM |
-| Cập nhật lên bản mới | `git pull` rồi chạy lại `khoi-dong.ps1` (migration tự chạy) |
+| Cập nhật lên bản mới | `git pull` rồi chạy lại `khoi-dong.ps1` hoặc `chay.cmd` (migration tự chạy) |

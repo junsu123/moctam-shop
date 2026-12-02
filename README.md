@@ -31,7 +31,26 @@ Trình cài đặt tự tìm PHP, kiểm tra kết nối CSDL, đặt mã nguồ
 4. `docs/VAN-PHONG-AI.md`: bộ não của văn phòng AI (tín hiệu, nội quy, học từ phản hồi, bản tin mỗi sáng).
 5. `docs/API.md`, `docs/SAO-LUU-KHOI-PHUC.md`, `ai/README.md`.
 
-## Chạy thử trên máy tính — một lệnh
+## Chạy TOÀN BỘ trên máy (website + AI Company) — một lệnh
+
+Cần **Docker Desktop** (Windows/macOS) hoặc Docker Engine + Compose 2.20 trở lên (Linux). Không cần cài PHP, MySQL hay Python.
+
+| Máy | Lệnh (tại thư mục mã nguồn) |
+|---|---|
+| Windows | bấm đúp **`chay.cmd`**, hoặc gõ `chay.cmd` trong cửa sổ lệnh |
+| Linux / macOS / WSL | `./chay.sh` |
+
+Lần đầu mất 5–10 phút để tải và build. Lệnh này tự làm:
+- tạo mật khẩu và khóa ngẫu nhiên (`.env` và `ai-company/.env`). **Chép `ai-company/.env` ra nơi an toàn**;
+- dựng **website chạy thử** (PHP 8.3 + MariaDB, dữ liệu mẫu) tại `http://localhost:8080`. Quản trị ở `/admin`, đăng nhập `admin@xuong.local` / `Demo@12345`;
+- dựng **AI Company** (trang quản trị AI) tại `http://127.0.0.1:3000`. Lần đầu lệnh in **mã thiết lập** và mở trang tạo tài khoản Owner;
+- **tự nối** AI Company với website chạy thử qua API đồng bộ, bằng 3 khóa ít quyền nhất (đọc catalog, gửi nháp, xuất bản FAQ/blog). Đã nối website thật trong *Cài đặt → Website* thì giữ nguyên website thật.
+
+Dừng: `chay.cmd dung` (hoặc `./chay.sh dung`), dữ liệu được giữ. Xem nhật ký: `chay.cmd nhat-ky`. Đổi cổng website: thêm dòng `XUONG_PORT=8081` vào tệp `.env`. Cả hệ thống dùng khoảng 3,8 GB RAM.
+
+> Website chạy thử dùng `http`, máy chủ PHP tích hợp và dữ liệu mẫu: **chỉ để thử trên máy**. Website bán hàng thật vẫn cài trên Hostinger (phần trên). Thư mục `ai/` (văn phòng AI đời đầu) không nằm trong lệnh này; AI Company (`ai-company/`) thay thế nó.
+
+## Chạy thử riêng website, không cần Docker — một lệnh
 
 Cần **PHP 8.0+** (khuyên dùng 8.2+) và **MySQL/MariaDB** đang chạy. Trên Windows, cách dễ nhất là cài [XAMPP](https://www.apachefriends.org) hoặc [Laragon](https://laragon.org), rồi bật MySQL. Mở cửa sổ lệnh tại thư mục mã nguồn và gõ:
 
