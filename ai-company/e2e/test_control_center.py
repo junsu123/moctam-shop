@@ -463,6 +463,23 @@ def test_control_center_first_run(page: Page) -> None:
     page.get_by_role("tab", name="Bài học từ kinh nghiệm").click()
     expect(page.get_by_text("L2 – tương quan")).to_be_visible()  # giải thích thang bằng chứng luôn hiện
     shot(page, "08u-hoc-tap-bai-hoc")
+    # 8v. Đề xuất cải thiện (Sprint 5c): Owner đề xuất ghi chú làm việc → bộ não bóng chờ chạy trên việc thật → hủy
+    page.get_by_role("tab", name="Đề xuất cải thiện").click()
+    page.get_by_label("Agent").select_option(label="SEO")
+    page.get_by_label("Số việc chạy bóng").fill("3")
+    page.get_by_role("textbox", name="Ghi chú làm việc").fill("Dàn ý SEO luôn có mục câu hỏi thường gặp ở cuối")
+    page.get_by_role("button", name="Tạo bộ não bóng").click()
+    expect(page.locator(".toast").filter(has_text="Đã tạo bộ não bóng")).to_be_visible()
+    card = page.locator(".card").filter(has_text="Dàn ý SEO luôn có mục câu hỏi thường gặp ở cuối")
+    expect(card).to_contain_text("Đang chạy bóng")
+    expect(card).to_contain_text("1.0.0 → 1.0.1")
+    expect(card).to_contain_text("Đã chạy bóng 0/3 việc")
+    shot(page, "08v-hoc-tap-de-xuat")
+    card.get_by_role("button", name="Hủy").click()
+    page.get_by_role("dialog").get_by_label("Lý do").fill("chỉ thử")
+    page.get_by_role("dialog").get_by_role("button", name="Hủy đề xuất").click()
+    expect(page.locator(".toast").filter(has_text="Đã hủy đề xuất")).to_be_visible()
+    expect(card).to_contain_text("Đã hủy")
 
     # 9. Đăng xuất qua menu người dùng, đăng nhập lại; sai mã thì báo lỗi rõ
     page.locator(".menu-btn").click()

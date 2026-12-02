@@ -7,7 +7,14 @@ import { useEffect, useState } from "react";
 import { DiffTable } from "@/components/diff-table";
 import { useShell } from "@/components/shell";
 import { useConfirm } from "@/components/ui/dialog";
-import { Badge, Card, Empty, ErrorAlert, Loading, PageHeader } from "@/components/ui/primitives";
+import {
+  Badge,
+  Card,
+  Empty,
+  ErrorAlert,
+  Loading,
+  PageHeader,
+} from "@/components/ui/primitives";
 import { Tabs, TabPanel, useTabParam } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
 import { api, ApiError, type Approval } from "@/lib/api";
@@ -17,16 +24,49 @@ import { useApi } from "@/lib/use-api";
 
 const TABS = ["cho-duyet", "da-xu-ly"] as const;
 type Tab = (typeof TABS)[number];
-const msg = (x: unknown) => (x instanceof ApiError ? (x.code === "REAUTH_CANCELLED" ? "" : x.message) : "Có lỗi, thử lại.");
-const SUBJECT: Record<string, string> = { brain: "Bộ não", tool_call: "Dùng công cụ", task_output: "Kết quả việc", brand_voice: "Giọng văn thương hiệu" };
+const msg = (x: unknown) =>
+  x instanceof ApiError
+    ? x.code === "REAUTH_CANCELLED"
+      ? ""
+      : x.message
+    : "Có lỗi, thử lại.";
+type ShadowSummary = {
+  n: number;
+  wins: number;
+  ties: number;
+  losses: number;
+  mean_real: number | null;
+  mean_shadow: number | null;
+  verdict: string;
+  advice: string;
+};
+const isShadow = (x: unknown): x is ShadowSummary =>
+  typeof x === "object" && x !== null && "verdict" in x && "n" in x;
+const SUBJECT: Record<string, string> = {
+  brain: "Bộ não",
+  tool_call: "Dùng công cụ",
+  task_output: "Kết quả việc",
+  brand_voice: "Giọng văn thương hiệu",
+};
 
-type Dispute = { session_id: string; topic: string; options: { agent: string; option: string; rationale: string; score: number }[] };
+type Dispute = {
+  session_id: string;
+  topic: string;
+  options: {
+    agent: string;
+    option: string;
+    rationale: string;
+    score: number;
+  }[];
+};
 
 function left(iso: string): string {
   const ms = new Date(iso).getTime() - Date.now();
   if (ms <= 0) return "đã hết hạn";
   const h = Math.floor(ms / 3_600_000);
-  return h >= 1 ? `còn ${h} giờ` : `còn ${Math.max(1, Math.floor(ms / 60_000))} phút`;
+  return h >= 1
+    ? `còn ${h} giờ`
+    : `còn ${Math.max(1, Math.floor(ms / 60_000))} phút`;
 }
 
 export default function ApprovalsPage() {
@@ -53,9 +93,18 @@ export default function ApprovalsPage() {
       />
       <TabPanel id={tab}>
         {tab === "cho-duyet" ? (
-          <List q={pending} empty="Không có việc nào chờ duyệt." onChange={reloadAll} actionable />
+          <List
+            q={pending}
+            empty="Không có việc nào chờ duyệt."
+            onChange={reloadAll}
+            actionable
+          />
         ) : (
-          <List q={done} empty="Chưa có việc nào được xử lý." onChange={reloadAll} />
+          <List
+            q={done}
+            empty="Chưa có việc nào được xử lý."
+            onChange={reloadAll}
+          />
         )}
       </TabPanel>
     </>
@@ -73,7 +122,12 @@ function List({
   onChange: () => Promise<void>;
   actionable?: boolean;
 }) {
-  if (!q.data) return q.error ? <ErrorAlert>{q.error}</ErrorAlert> : <Loading what="phê duyệt" />;
+  if (!q.data)
+    return q.error ? (
+      <ErrorAlert>{q.error}</ErrorAlert>
+    ) : (
+      <Loading what="phê duyệt" />
+    );
   if (!q.data.length)
     return (
       <Card>
@@ -85,13 +139,26 @@ function List({
   return (
     <>
       {q.data.map((a) => (
-        <ApprovalCard key={a.id} a={a} onChange={onChange} actionable={actionable} />
+        <ApprovalCard
+          key={a.id}
+          a={a}
+          onChange={onChange}
+          actionable={actionable}
+        />
       ))}
     </>
   );
 }
 
-function ApprovalCard({ a, onChange, actionable }: { a: Approval; onChange: () => Promise<void>; actionable?: boolean }) {
+function ApprovalCard({
+  a,
+  onChange,
+  actionable,
+}: {
+  a: Approval;
+  onChange: () => Promise<void>;
+  actionable?: boolean;
+}) {
   const { withReauth } = useShell();
   const confirm = useConfirm();
   const toast = useToast();
@@ -113,14 +180,22 @@ function ApprovalCard({ a, onChange, actionable }: { a: Approval; onChange: () =
         body: a.title,
         confirmLabel: "Từ chối",
         tone: "danger",
-        reason: { label: "Góp ý cho agent (ghi vào nhật ký)", placeholder: "Ví dụ: chưa đủ số liệu, làm lại sau" },
+        reason: {
+          label: "Góp ý cho agent (ghi vào nhật ký)",
+          placeholder: "Ví dụ: chưa đủ số liệu, làm lại sau",
+        },
       });
       if (r === null) return;
       note = r;
     }
     setBusy(true);
     try {
-      await withReauth(() => api(`/approvals/${a.id}/decide`, { method: "POST", body: { approve, note } }));
+      await withReauth(() =>
+        api(`/approvals/${a.id}/decide`, {
+          method: "POST",
+          body: { approve, note },
+        }),
+      );
       toast(approve ? `Đã duyệt: ${a.title}` : `Đã từ chối: ${a.title}`);
       await onChange();
     } catch (x) {
@@ -137,7 +212,8 @@ function ApprovalCard({ a, onChange, actionable }: { a: Approval; onChange: () =
       title={a.title}
       description={
         <>
-          {SUBJECT[a.subject_type] ?? a.subject_type}, yêu cầu bởi {actor(a.requested_by)} {ago(a.created_at)}
+          {SUBJECT[a.subject_type] ?? a.subject_type}, yêu cầu bởi{" "}
+          {actor(a.requested_by)} {ago(a.created_at)}
           {agent && (
             <>
               {" "}
@@ -156,12 +232,23 @@ function ApprovalCard({ a, onChange, actionable }: { a: Approval; onChange: () =
         actionable ? (
           <>
             <span className="hint">
-              <Clock size={13} aria-hidden="true" /> Hết hạn {when(a.expires_at)} ({left(a.expires_at)})
+              <Clock size={13} aria-hidden="true" /> Hết hạn{" "}
+              {when(a.expires_at)} ({left(a.expires_at)})
             </span>
-            <button type="button" className="btn btn-secondary" onClick={() => decide(false)} disabled={busy}>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => decide(false)}
+              disabled={busy}
+            >
               <X size={16} aria-hidden="true" /> Từ chối
             </button>
-            <button type="button" className="btn btn-primary" onClick={() => decide(true)} disabled={busy}>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => decide(true)}
+              disabled={busy}
+            >
               <Check size={16} aria-hidden="true" /> Duyệt
             </button>
           </>
@@ -178,21 +265,47 @@ function ApprovalCard({ a, onChange, actionable }: { a: Approval; onChange: () =
       <div className="card-body stack">
         {a.summary && <p>{a.summary}</p>}
         {a.payload.core_changed && (
-          <p className="alert warn">Phiên bản này đổi quy tắc cốt lõi hoặc quyền công cụ của agent. Xem kỹ các dòng bên dưới trước khi duyệt.</p>
+          <p className="alert warn">
+            Phiên bản này đổi quy tắc cốt lõi hoặc quyền công cụ của agent. Xem
+            kỹ các dòng bên dưới trước khi duyệt.
+          </p>
+        )}
+        {isShadow(a.payload.shadow) && (
+          <p
+            className={`alert ${a.payload.shadow.verdict === "better" ? "info" : "warn"}`}
+          >
+            <span>
+              Chạy bóng trên {a.payload.shadow.n} việc thật: bản mới thắng{" "}
+              {a.payload.shadow.wins}, hòa {a.payload.shadow.ties}, thua{" "}
+              {a.payload.shadow.losses}
+              {a.payload.shadow.mean_shadow != null &&
+              a.payload.shadow.mean_real != null
+                ? `; điểm ${Math.round(a.payload.shadow.mean_shadow * 100)} so với ${Math.round(a.payload.shadow.mean_real * 100)}`
+                : ""}
+              . {a.payload.shadow.advice} Chi tiết ở trang Học tập → Đề xuất cải
+              thiện.
+            </span>
+          </p>
         )}
       </div>
       {typeof a.payload.document === "string" ? (
         <div className="card-body">
-          <div className="doc-text" tabIndex={0} aria-label="Toàn văn cần duyệt">
-            {a.payload.document.split("\n").map((l, i) =>
-              l.startsWith("## ") ? (
-                <h4 key={i}>{l.slice(3)}</h4>
-              ) : l.startsWith("# ") ? (
-                <h3 key={i}>{l.slice(2)}</h3>
-              ) : l.trim() ? (
-                <p key={i}>{l}</p>
-              ) : null,
-            )}
+          <div
+            className="doc-text"
+            tabIndex={0}
+            aria-label="Toàn văn cần duyệt"
+          >
+            {a.payload.document
+              .split("\n")
+              .map((l, i) =>
+                l.startsWith("## ") ? (
+                  <h4 key={i}>{l.slice(3)}</h4>
+                ) : l.startsWith("# ") ? (
+                  <h3 key={i}>{l.slice(2)}</h3>
+                ) : l.trim() ? (
+                  <p key={i}>{l}</p>
+                ) : null,
+              )}
           </div>
         </div>
       ) : Array.isArray(a.payload.disputes) && a.payload.disputes.length > 0 ? (
@@ -205,7 +318,11 @@ function ApprovalCard({ a, onChange, actionable }: { a: Approval; onChange: () =
               <ul className="plain-list">
                 {d.options.map((o) => (
                   <li key={o.agent}>
-                    <strong>{o.agent}</strong>: {o.option} <span className="muted">(điểm bằng chứng {Math.round(Number(o.score) * 100)}/100). {o.rationale}</span>
+                    <strong>{o.agent}</strong>: {o.option}{" "}
+                    <span className="muted">
+                      (điểm bằng chứng {Math.round(Number(o.score) * 100)}/100).{" "}
+                      {o.rationale}
+                    </span>
                   </li>
                 ))}
               </ul>

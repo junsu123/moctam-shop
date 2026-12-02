@@ -82,6 +82,8 @@
 
 Đã có ở Sprint 5b: LT-06 (`test_evidence.py`: thuần + tính chất thống kê trên 150 bộ nhiễu; `test_learning_5b.py`: trên CSDL, trí nhớ riêng, phiên bản, nghỉ hưu); phản hồi nhân viên website → điểm + ghi chú + độ tin cậy Beta; mẫu sửa lặp lại → ứng viên quy tắc; gom trí nhớ giữ góp ý và kiểm tra; Learning Scheduler + API. E2E bước 8t–8u.
 
+Đã có ở Sprint 5c (`test_brain_shadow.py`): so sánh theo cặp; ghi chú từ bài học; hash bộ não đã lưu không đổi khi thêm trường; luồng đầy đủ (chạy bóng không tác động ra ngoài, không đổi task/trí nhớ; phê duyệt → thăng hạng → system prompt có ghi chú; YAML `behind`; rollback); YAML giữ ghi chú đã duyệt; AI đề xuất từ L2 + tự hủy khi bản gốc đổi; bản nháp YAML vào chạy bóng gắn phê duyệt đã có; API. E2E bước 8v.
+
 ## 5. Chứng minh yêu cầu đặc biệt về bộ não (SRS §19)
 
 `AC-BRAIN-01` (kịch bản đầy đủ ở BRAIN_SPEC §11) chạy **lặp cho từng agent trong 15 agent**, gồm hai bản:

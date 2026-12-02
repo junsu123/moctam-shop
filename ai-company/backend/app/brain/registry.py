@@ -136,6 +136,14 @@ async def sync_agent(conn: AsyncConnection, loaded: Loaded, actor: str) -> SyncI
         return SyncItem(agent, "error", "agent chưa được đăng ký (thêm agent mới cần Owner duyệt trên dashboard, AGENT_DESIGN §8)")
     if probs := await _check_refs(conn, loaded):
         return SyncItem(agent, "error", "; ".join(probs))
+    active0 = await db.one(
+        conn, "SELECT bundle, brain_version, created_by FROM agent_brains WHERE agent_key = :a AND state = 'active'", {"a": agent}
+    )
+    notes = (active0["bundle"]["identity"]["role"].get("working_notes") or []) if active0 else []
+    if notes and not loaded.data["identity"]["role"].get("working_notes"):
+        # ghi chú làm việc do AI đề xuất + Owner đã thăng hạng chỉ nằm trong CSDL: tệp YAML không khai báo thì giữ lại
+        data = {**loaded.data, "identity": {**loaded.data["identity"], "role": {**loaded.data["identity"]["role"], "working_notes": notes}}}
+        loaded = from_stored(agent, data)
     same = await db.one(
         conn, "SELECT id, state FROM agent_brains WHERE agent_key = :a AND bundle_hash = :h", {"a": agent, "h": loaded.bundle_hash}
     )
@@ -154,6 +162,14 @@ async def sync_agent(conn: AsyncConnection, loaded: Loaded, actor: str) -> SyncI
         )
         await audit.record(conn, actor, "brain.bootstrap", f"agent:{agent}", {"version": v.brain_version, "hash": loaded.bundle_hash[:12]})
         return SyncItem(agent, "bootstrapped", f"nạp lần đầu phiên bản {v.brain_version}", bid)
+    if semver(v.brain_version) <= semver(active["brain_version"]) and str(active["created_by"]).startswith(PROPOSAL_ACTORS):
+        return SyncItem(
+            agent,
+            "behind",
+            f"bản đang chạy {active['brain_version']} là đề xuất cải thiện đã được Owner duyệt (chỉ có trong CSDL); tệp YAML "
+            f"({v.brain_version}) cũ hơn. Muốn sửa tệp YAML thì tăng brain_version lớn hơn {active['brain_version']}.",
+            str(active["id"]),
+        )
     if semver(v.brain_version) <= semver(active["brain_version"]):
         return SyncItem(
             agent,
@@ -273,8 +289,21 @@ async def activate(
     )
 
 
+PROPOSAL_ACTORS = ("learning_engine", "proposal:")
+
+
+async def _proposal_decided(conn: AsyncConnection, brain_id: str, status: str, actor: str) -> None:
+    await db.execute(
+        conn,
+        "UPDATE improvement_proposals SET status = :s, decided_by = :a, decided_at = now(), updated_at = now() "
+        "WHERE brain_id = CAST(:b AS uuid) AND status IN ('shadow','ready')",
+        {"s": status, "a": actor, "b": brain_id},
+    )
+
+
 async def _on_approve(conn: AsyncConnection, appr: dict[str, Any], actor: str) -> None:
     await activate(conn, appr["subject_id"], actor, str(appr["id"]))
+    await _proposal_decided(conn, str(appr["subject_id"]), "approved", actor)
 
 
 async def _on_reject(conn: AsyncConnection, appr: dict[str, Any], actor: str) -> None:
@@ -287,10 +316,38 @@ async def _on_reject(conn: AsyncConnection, appr: dict[str, Any], actor: str) ->
         await _versions_log(
             conn, row["agent_key"], "rejected", to_version=row["brain_version"], brain_id=appr["subject_id"], proposed_by=actor
         )
+    await _proposal_decided(conn, str(appr["subject_id"]), "rejected", actor)
 
 
 approvals.ON_APPROVE["brain"] = _on_approve
 approvals.ON_REJECT["brain"] = _on_reject
+
+
+async def create_shadow(conn: AsyncConnection, agent: str, data: dict[str, Any], actor: str, *, component: str) -> dict[str, Any]:
+    """Tạo phiên bản bộ não `shadow` từ bundle đã sửa (đề xuất cải thiện). Quy tắc cốt lõi phải giữ nguyên (hash đã ghim);
+    phiên bản phải lớn hơn bản đang chạy. Ghi `agent_versions` (proposed + diff)."""
+    loaded = from_stored(agent, data)
+    active = await db.one(conn, "SELECT * FROM agent_brains WHERE agent_key = :a AND state = 'active'", {"a": agent})
+    if active is None:
+        raise AppError("BRAIN_NOT_FOUND", "Agent chưa có bộ não đang chạy.", 404)
+    if not await _pinned(conn, agent, loaded.core_rules_hash):
+        raise AppError("CORE_RULES_CHANGED", "Đề xuất cải thiện không được đổi quy tắc cốt lõi hay quyền công cụ.", 409)
+    if semver(loaded.bundle.versions.brain_version) <= semver(active["brain_version"]):
+        raise AppError("BRAIN_VERSION", "Phiên bản đề xuất phải lớn hơn bản đang chạy.", 409)
+    if await db.scalar(conn, "SELECT 1 FROM agent_brains WHERE agent_key = :a AND bundle_hash = :h", {"a": agent, "h": loaded.bundle_hash}):
+        raise AppError("BRAIN_EXISTS", "Đã có phiên bản bộ não giống hệt đề xuất này.", 409)
+    bid = str(uuid7())
+    changes = diff(active["bundle"], loaded.data)
+    await _insert(conn, bid, loaded, "shadow", actor)
+    await _versions_log(
+        conn, agent, "proposed", component=component, from_version=active["brain_version"], to_version=loaded.bundle.versions.brain_version,
+        brain_id=bid, previous_brain_id=active["id"], diff=changes, proposed_by=actor,
+    )  # fmt: skip
+    await audit.record(
+        conn, actor, "brain.shadow", f"agent:{agent}", {"version": loaded.bundle.versions.brain_version, "changes": len(changes)}
+    )
+    return {"brain_id": bid, "base_brain_id": str(active["id"]), "diff": changes, "from": active["brain_version"],
+            "to": loaded.bundle.versions.brain_version}  # fmt: skip
 
 
 async def set_shadow(conn: AsyncConnection, brain_id: str, actor: str) -> None:
@@ -302,6 +359,9 @@ async def set_shadow(conn: AsyncConnection, brain_id: str, actor: str) -> None:
     if row is None:
         raise AppError("BRAIN_STATE", "Chỉ bản nháp mới chuyển sang chạy thử (shadow) được.", 409)
     await audit.record(conn, actor, "brain.shadow", f"agent:{row['agent_key']}", {"version": row["brain_version"]})
+    from app.learning import proposals  # chạy bóng trên việc thật, kết quả gắn vào phê duyệt thăng hạng đang chờ
+
+    await proposals.attach_draft(conn, brain_id, row["agent_key"], actor)
 
 
 async def rollback(conn: AsyncConnection, agent: str, to_brain_id: str, actor: str) -> None:

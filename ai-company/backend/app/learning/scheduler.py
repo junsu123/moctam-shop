@@ -6,7 +6,8 @@ Ba cách bắt đầu:
 - `owner`: Owner bấm "Học ngay" (cả công ty hoặc một agent, kèm mục tiêu).
 
 Một phiên toàn công ty: nhập phản hồi website → gom mẫu sửa lặp lại thành ứng viên quy tắc → chạy 5 cửa cho ứng viên đang chờ
-→ với từng agent: thang bằng chứng, gom trí nhớ cũ, liệt kê lỗ hổng (việc bị từ chối/thất bại kèm góp ý). Phiên của một
+→ với từng agent: thang bằng chứng, gom trí nhớ cũ, liệt kê lỗ hổng (việc bị từ chối/thất bại kèm góp ý) → AI đề xuất cải
+thiện bộ não từ bài học L2 (5c: chạy bóng trước, Owner thăng hạng). Phiên của một
 agent chỉ làm phần của agent đó. Các bước hiện không gọi model (chi phí 0); `budget_usd` để dành cho bước tra cứu nguồn
 ngoài khi có bộ tải trang (Research Collector theo lịch).
 """
@@ -83,7 +84,7 @@ async def _step(name: str, summary: dict[str, Any], fn: Any) -> Any:
 
 
 async def run(session_id: str) -> dict[str, Any]:
-    from app.learning import consolidate, experience, feedback, service, style
+    from app.learning import consolidate, experience, feedback, proposals, service, style
 
     async with db.engine().connect() as c:
         s = await db.one(c, "SELECT * FROM learning_sessions WHERE id = CAST(:i AS uuid)", {"i": session_id})
@@ -106,6 +107,8 @@ async def run(session_id: str) -> dict[str, Any]:
             await _step("consolidation", per, lambda c, a=a: consolidate.consolidate_agent(c, a))
             await _step("gaps", per, lambda c, a=a: gaps(c, a))
             summary["agents"][a] = per
+        if s["agent_key"] is None:  # sau khi có bài học mới: AI đề xuất cải thiện bộ não (chạy bóng trước khi Owner duyệt)
+            await _step("proposals", summary, proposals.from_lessons)
         totals = {
             k: sum(int((p.get("lessons") or {}).get(k, 0)) for p in summary["agents"].values()) for k in ("L1", "L2", "written", "retired")
         }

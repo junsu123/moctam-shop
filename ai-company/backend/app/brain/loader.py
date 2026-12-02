@@ -57,6 +57,14 @@ def canonical(obj: Any) -> str:
     return json.dumps(obj, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
 
 
+def normalize(bundle: Bundle) -> dict[str, Any]:
+    """Dạng JSON chuẩn để lưu và băm. Trường thêm sau có giá trị mặc định rỗng thì bỏ ra, để hash của bộ não cũ không đổi."""
+    norm = bundle.model_dump(mode="json")
+    if not norm["identity"]["role"].get("working_notes"):
+        norm["identity"]["role"].pop("working_notes", None)
+    return norm
+
+
 def digest(obj: Any) -> str:
     return hashlib.sha256(canonical(obj).encode()).hexdigest()
 
@@ -154,7 +162,7 @@ def load_agent(root: Path, agent: str) -> Loaded:
         raise BrainError(agent, _problems(e)) from e
     if probs := check_tools(bundle):
         raise BrainError(agent, probs)
-    norm = bundle.model_dump(mode="json")
+    norm = normalize(bundle)
     return Loaded(bundle=bundle, data=norm, bundle_hash=digest(norm), core_rules_hash=digest(core_rules(norm)))
 
 
@@ -168,7 +176,7 @@ def from_stored(agent: str, data: dict[str, Any]) -> Loaded:
         bundle = Bundle.model_validate(data)
     except ValidationError as e:
         raise BrainError(agent, _problems(e)) from e
-    norm = bundle.model_dump(mode="json")
+    norm = normalize(bundle)
     return Loaded(bundle=bundle, data=norm, bundle_hash=digest(norm), core_rules_hash=digest(core_rules(norm)))
 
 

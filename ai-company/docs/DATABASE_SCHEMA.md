@@ -121,7 +121,10 @@ CREATE POLICY mem_write_episodic ON agent_memories FOR INSERT
 - `learning_sessions` như bảng trên, thêm `spent_usd`, `error`, `created_by`, `started_at/finished_at`; `agent_key` NULL = phiên toàn công ty; chỉ mục duy nhất một phiên `running` mỗi phạm vi.
 - `experience_lessons` (mới): `agent_key`, `task_type`, `feature`, `value`, `label`, `level` (L0–L3), `n_a/n_b`, `mean_a/mean_b`, `diff`, `ci_low/ci_high` (bootstrap), `p_better` (Beta), `p_perm` (hoán vị), `k_tests`, `confounders`, `sample_ids`, `method_version`, `memory_id`, `review_at`; `UNIQUE(agent_key, task_type, feature, value)`.
 - `website_feedback` (mới): `client_ref` (khóa), `kind`, `task_id`, `agent_key`, `status` (`pending/approved/edited/rejected/retracted/other`), `note`, `reviewed_at`, `applied_status/applied_at`.
-- `improvement_proposals`: để Sprint 5c.
+
+**Đã làm ở Sprint 5c (`0010_brain_shadow`):**
+- `improvement_proposals`: `agent_key` (thay `agent_id`), `component` (`working_notes` | `bundle`), `proposal`, `change` (ghi chú thêm, phiên bản, diff), `evidence`, `base_brain_id`, `brain_id` (bản `shadow`), `shadow_target`, `shadow_results` (so sánh theo cặp), `approval_id`, `status` (`shadow/ready/approved/rejected/cancelled`), `status_reason`, `proposed_by`, `decided_by/at`. Chỉ mục duy nhất: một đề xuất mở mỗi agent.
+- `brain_shadow_runs` (mới): `proposal_id`, `brain_id`, `task_id` (`UNIQUE(brain_id, task_id)`), `status`, `real_score`, `shadow_score`, `shadow_output`, `cost_usd`, `error`, `attempts`.
 
 ## 6. Nhiệm vụ
 

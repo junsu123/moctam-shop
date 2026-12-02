@@ -279,6 +279,12 @@ KPI của agent được tính từ các tầng trên, không từ báo cáo t�
   3. Owner bấm "thăng hạng".
   4. Rollback là một thao tác (trỏ lại phiên bản cũ).
 
+**Triển khai 5c** (`app/learning/proposals.py`, chi tiết ở `progress/sprint-5.md`):
+- Đề xuất của AI/Owner thêm `identity.role.working_notes` ("Cách làm đã kiểm chứng" trong system prompt). Không phải quy tắc cốt lõi; rỗng thì không có trong bundle chuẩn hóa, nên hash cũ giữ nguyên.
+- Chạy bóng = chạy lại **bước viết kết quả** trên trạng thái cuối của việc thật (checkpoint); không công cụ, không giao.
+- Chấm cả hai bản bằng rubric tất định + giám khảo khác họ; so sánh theo cặp (kiểm định đổi dấu). Owner thăng hạng qua phê duyệt `promote_brain`.
+- Tệp YAML không khai báo `working_notes` thì đồng bộ giữ ghi chú đã duyệt. YAML cũ hơn bản đề xuất đã duyệt → `behind`.
+
 ## 10. Kế thừa từ bộ não "Trưởng văn phòng" hiện có
 
 | Đã có trong `ai/xuong_ai/brain/` | Trở thành trong nền tảng mới |

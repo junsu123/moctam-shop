@@ -23,6 +23,7 @@ from app.core.logging import setup_logging
 from app.evaluation import service as evaluation
 from app.knowledge import brand  # noqa: F401 — duyệt giọng văn thương hiệu
 from app.learning import feedback as learning_feedback
+from app.learning import proposals as learning_proposals
 from app.learning import scheduler as learning_scheduler
 from app.learning import service as learning
 from app.learning import sources as learning_sources
@@ -42,9 +43,13 @@ _last_eval = 0.0
 _last_products = 0.0
 _last_feedback = 0.0
 _last_learn = 0.0
+_last_shadow = 0.0
 PRODUCTS_EVERY_S = 3600  # nhãn sản phẩm website → kiến thức chung
 FEEDBACK_EVERY_S = 3600  # nhân viên duyệt bản nháp AI trên website → điểm + ghi chú hướng dẫn
-LEARN_EVERY_S = 600  # Learning Scheduler: phiên học hằng đêm + sau thất bại
+LEARN_EVERY_S = 600
+SHADOW_EVERY_S = (
+    60  # chạy bóng bộ não đề xuất trên việc thật vừa xong (mỗi lượt vài việc)  # Learning Scheduler: phiên học hằng đêm + sau thất bại
+)
 EVAL_EVERY_S = 15  # việc vừa xong được chấm trong vài chục giây; không có gì chờ thì không gọi model
 
 
@@ -117,11 +122,14 @@ async def main() -> None:
                 last_reconcile = time.monotonic()
                 if rep.requeued or rep.timed_out:
                     log.info("Đối soát: nhận lại %d, quá giờ %d", len(rep.requeued), len(rep.timed_out))
-            global _last_eval, _last_products, _last_feedback, _last_learn  # noqa: PLW0603
+            global _last_eval, _last_products, _last_feedback, _last_learn, _last_shadow  # noqa: PLW0603
             if time.monotonic() - _last_eval > EVAL_EVERY_S:  # Evaluation Service + 5 cửa của Learning Engine
                 _last_eval = time.monotonic()
-                await evaluation.run_pending()
-                await learning.run_pending()
+                for name, fn in (("Chấm điểm", evaluation.run_pending), ("Duyệt kiến thức", learning.run_pending)):
+                    try:  # lỗi của một bước định kỳ không được chặn việc nhận task bên dưới
+                        await fn()
+                    except Exception as e:  # noqa: BLE001
+                        log.warning("%s lỗi %s %s", name, type(e).__name__, getattr(e, "code", ""))
             if time.monotonic() - _last_products > PRODUCTS_EVERY_S:
                 _last_products = time.monotonic()
                 try:
@@ -142,12 +150,20 @@ async def main() -> None:
                     await learning_scheduler.tick()
                 except Exception as e:  # noqa: BLE001
                     log.warning("Learning Scheduler lỗi %s", type(e).__name__)
+            if time.monotonic() - _last_shadow > SHADOW_EVERY_S:
+                _last_shadow = time.monotonic()
+                try:
+                    async with db.engine().begin() as c:
+                        await learning_proposals.enqueue(c)
+                    await learning_proposals.run_pending()
+                except Exception as e:  # noqa: BLE001
+                    log.warning("Chạy bóng lỗi %s", type(e).__name__)
             for t in await claim(wid, s.worker_concurrency - len(running)):
                 job = asyncio.create_task(graph.execute(t, wid))
                 running.add(job)
                 job.add_done_callback(running.discard)
         except Exception as e:  # noqa: BLE001 — vòng lặp chính không được chết
-            log.warning("Worker lỗi %s", type(e).__name__)
+            log.warning("Worker lỗi %s %s", type(e).__name__, getattr(e, "code", ""))
         with contextlib.suppress(Exception):
             await asyncio.wait_for(r.blpop(["aico:tasks:wake"], timeout=POLL_S), timeout=POLL_S + 1)
     log.info("Worker dừng, chờ %d việc đang chạy lưu checkpoint", len(running))

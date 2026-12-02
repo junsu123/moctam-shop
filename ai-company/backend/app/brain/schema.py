@@ -75,6 +75,9 @@ class Role(Strict):
     mission: str = Field(min_length=10, max_length=600)
     responsibilities: list[str] = Field(min_length=1)
     hard_rules: list[str] = Field(default_factory=list)
+    # Ghi chú làm việc đã kiểm chứng (Sprint 5c): thêm qua đề xuất cải thiện → chạy bóng → Owner thăng hạng. Không phải quy
+    # tắc cốt lõi. Rỗng thì không xuất hiện trong bundle đã chuẩn hóa (giữ nguyên hash của các bộ não đã có).
+    working_notes: list[Annotated[str, StringConstraints(min_length=5, max_length=400)]] = Field(default_factory=list, max_length=20)
 
 
 class Identity(Strict):
