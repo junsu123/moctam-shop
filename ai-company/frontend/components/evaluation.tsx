@@ -21,6 +21,10 @@ const VERDICT: Record<string, [string, "success" | "warn" | "danger" | "neutral"
   feedback: ["Có góp ý", "warn"],
   rejected: ["Từ chối", "danger"],
   retracted: ["Bị gỡ", "danger"],
+  web_approved: ["Nhân viên duyệt nguyên văn", "success"],
+  web_edited: ["Nhân viên sửa rồi đăng", "warn"],
+  web_rejected: ["Nhân viên từ chối", "danger"],
+  web_retracted: ["Nhân viên gỡ bài", "danger"],
 };
 const pct = (v: number | null | undefined) => (v == null ? "–" : `${Math.round(v * 100)}`);
 const ci = (c: [number, number] | null) => (c ? `${pct(c[0])}–${pct(c[1])}` : null);
@@ -84,6 +88,40 @@ export function AgentEvaluationTab({ agentKey }: { agentKey: string }) {
           </div>
         </Card>
       </div>
+      <Card
+        title="Độ tin cậy theo loại việc"
+        description="Từ phản hồi của người trong 90 ngày (anh/chị và nhân viên duyệt bản nháp trên website): duyệt nguyên văn = 1 đạt, sửa rồi duyệt = 0,6 đạt, từ chối hoặc gỡ = không đạt."
+        flush
+      >
+        {k.reliability.length === 0 ? (
+          <Empty icon={<UserCheck size={20} />} title="Chưa có phản hồi của người" />
+        ) : (
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Loại việc</th>
+                <th>Độ tin cậy</th>
+                <th>Khoảng 90%</th>
+                <th className="hide-sm">Phản hồi</th>
+              </tr>
+            </thead>
+            <tbody>
+              {k.reliability.map((r) => (
+                <tr key={r.task_type}>
+                  <td>{r.task_type}</td>
+                  <td>{pct(r.mean)}%</td>
+                  <td className="muted">
+                    {pct(r.lo)}–{pct(r.hi)}%
+                  </td>
+                  <td className="hide-sm muted">
+                    {r.n} lần ({r.success.toLocaleString("vi-VN")} đạt / {r.failure.toLocaleString("vi-VN")} không đạt)
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Card>
       <Card title="Việc đã chấm gần đây" description="Người làm không tự chấm: điểm do Evaluation Service chấm, phản hồi của anh/chị nặng nhất." flush>
         {k.recent.length === 0 ? (
           <Empty icon={<Gauge size={20} />} title="Chưa có việc nào được chấm">

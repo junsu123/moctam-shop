@@ -328,3 +328,54 @@ async def set_status(conn: AsyncConnection, scope: str, memory_id: str, status: 
             "UPDATE agent_memories SET verification_status = :st, updated_at = now(), version = version + 1 WHERE id = CAST(:i AS uuid)",
             {"st": status, "i": memory_id},
         )
+
+
+async def old_episodes(conn: AsyncConnection, agent_key: str, older_than_days: int) -> list[dict[str, Any]]:
+    """Trải nghiệm (episodic) còn hiệu lực, cũ hơn N ngày, chưa phải bản tóm tắt: đầu vào cho việc gom (Memory Manager)."""
+    scope = f"agent:{agent_key}"
+    async with acting_as(conn, "aico_learning", LEARNING, [scope]) as c:
+        rows = await db.all_(
+            c,
+            "SELECT m.id, m.title, m.content, m.metadata, m.created_at, e.task_type, e.outcome, e.cost_usd FROM agent_memories m "
+            "JOIN episodic_memories e ON e.memory_id = m.id WHERE m.owner_scope = :s AND m.type = 'episodic' "
+            "AND m.verification_status = 'active' AND NOT (m.metadata ? 'consolidated') "
+            "AND m.created_at < now() - make_interval(days => :d) ORDER BY m.created_at",
+            {"s": scope, "d": older_than_days},
+        )
+    return [dict(r) for r in rows]
+
+
+async def consolidate_episodes(
+    conn: AsyncConnection, agent_key: str, ids: list[str], *, title: str, content: str, task_type: str | None, metadata: dict[str, Any]
+) -> str:
+    """Ghi một bản tóm tắt thay cho nhiều trải nghiệm cũ (vẫn trong vùng nhớ riêng của agent); bản gốc chuyển `retired`
+    (không còn được truy hồi, vẫn lưu để tra lại). Chạy lại với cùng nhóm trả đúng bản tóm tắt cũ."""
+    scope = f"agent:{agent_key}"
+    async with acting_as(conn, "aico_learning", LEARNING, [scope]) as c:
+        mid, new = await _insert(
+            c,
+            scope=scope,
+            type_="episodic",
+            title=title,
+            content=content,
+            trust="internal",
+            principal=LEARNING,
+            confidence=0.7,
+            status="active",
+            metadata={**metadata, "consolidated": ids},
+            source_ref="consolidation",
+            valid_to=None,
+        )
+        if new:
+            await db.execute(
+                c,
+                "INSERT INTO episodic_memories(memory_id, task_id, task_type, outcome, cost_usd) VALUES (CAST(:m AS uuid), NULL, :tt, NULL, NULL)",
+                {"m": mid, "tt": task_type},
+            )
+        await db.execute(
+            c,
+            "UPDATE agent_memories SET verification_status = 'retired', updated_at = now(), version = version + 1 "
+            "WHERE owner_scope = :s AND id = ANY(CAST(:i AS uuid[])) AND verification_status = 'active'",
+            {"s": scope, "i": ids},
+        )
+    return mid

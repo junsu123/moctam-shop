@@ -451,6 +451,18 @@ def test_control_center_first_run(page: Page) -> None:
     page.get_by_role("tab", name=re.compile("^Sổ thay đổi")).click()
     expect(page.locator("tr").filter(has_text="phi_van_chuyen")).to_contain_text("Thêm")
     shot(page, "08s-hoc-tap-so-thay-doi")
+    # 8t. Phiên học (Sprint 5b): Owner bấm "Học ngay" → nhập phản hồi website, thang bằng chứng, gom trí nhớ; kết quả hiện ngay
+    page.get_by_role("tab", name="Phiên học").click()
+    page.get_by_role("button", name="Học ngay").click()
+    expect(page.locator(".toast").filter(has_text="Xong phiên học")).to_be_visible(timeout=60_000)
+    session = page.locator(".card").filter(has_text="Owner yêu cầu học ngay cho cả công ty")
+    expect(session).to_contain_text("Anh/chị bấm")
+    expect(session).to_contain_text("Xong")
+    expect(session).to_contain_text("Phản hồi website:")
+    shot(page, "08t-hoc-tap-phien-hoc")
+    page.get_by_role("tab", name="Bài học từ kinh nghiệm").click()
+    expect(page.get_by_text("L2 – tương quan")).to_be_visible()  # giải thích thang bằng chứng luôn hiện
+    shot(page, "08u-hoc-tap-bai-hoc")
 
     # 9. Đăng xuất qua menu người dùng, đăng nhập lại; sai mã thì báo lỗi rõ
     page.locator(".menu-btn").click()

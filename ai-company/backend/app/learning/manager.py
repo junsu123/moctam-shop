@@ -67,6 +67,8 @@ async def write(
     supersedes: str | None = None,
     extra_meta: dict[str, Any] | None = None,
     checks: dict[str, Any] | None = None,
+    evidence_level: str | None = None,
+    valid_to: datetime | None = None,
 ) -> tuple[str, int]:
     """Ghi kiến thức đã duyệt. Trả (memory_id, phiên bản của phạm vi)."""
     old = await mem.get_knowledge(conn, scope, supersedes) if supersedes else None
@@ -90,6 +92,8 @@ async def write(
         evidence=[e if isinstance(e, dict) else {"source": str(e)} for e in evidence],
         topic=topic,
         supersedes=supersedes,
+        evidence_level=evidence_level,
+        valid_to=valid_to,
         procedure={"key": topic, "version": datetime.now(UTC).strftime("%Y%m%d%H%M%S%f")} if kind == "procedural" and topic else None,
     )
     if not new:  # đúng nội dung này đã có (vd chạy lại): không ghi thay đổi lần hai

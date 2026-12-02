@@ -1,4 +1,5 @@
-"""Website moctam giả cho kiểm thử E2E (chỉ dùng trong e2e/): /api/sync/catalog, /drafts, /publish, /unpublish.
+"""Website moctam giả cho kiểm thử E2E (chỉ dùng trong e2e/): /api/sync/catalog, /drafts, /publish, /unpublish, /feedback
+(mỗi bản nháp đã nhận được "nhân viên" sửa rồi đăng, kèm ghi chú).
 
 Kiểm thử với website THẬT (PHP + MariaDB) nằm ở backend/tests/test_publishing.py (CI dựng bằng web/tests/it_server.sh).
 """
@@ -29,6 +30,7 @@ PRODUCTS = [
 # câu khách hỏi trợ lý website mà chưa có câu trả lời (website thật trả trong /api/sync/catalog)
 UNANSWERED = [{"question": "Trà gừng mật ong pha với sữa tươi được không?", "n": 3}]
 published: dict[str, dict] = {}
+drafts: list[str] = []  # client_ref các bản nháp đã nhận (để /feedback trả kết quả duyệt)
 
 
 class H(BaseHTTPRequestHandler):
@@ -64,14 +66,26 @@ class H(BaseHTTPRequestHandler):
                     "unanswered_questions": UNANSWERED,
                 },
             )
+        elif self.path == "/api/sync/feedback" and self._auth("read"):
+            self._json(
+                200,
+                {
+                    "items": [
+                        {"client_ref": ref, "kind": "blog", "status": "edited", "note": "Rút gọn mở bài", "reviewed_at": "2026-12-01 03:00:00"}
+                        for ref in drafts
+                    ],
+                    "backlog": {},
+                },
+            )
         elif self.path == "/__published":
             self._json(200, published)
-        elif not self.path.startswith("/api/sync/catalog"):
+        elif not self.path.startswith(("/api/sync/catalog", "/api/sync/feedback")):
             self._json(404, {})
 
     def do_POST(self) -> None:
         body = json.loads(self.rfile.read(int(self.headers.get("content-length") or 0)) or b"{}")
         if self.path == "/api/sync/drafts" and self._auth("drafts"):
+            drafts.extend(i["client_ref"] for i in body["items"])
             self._json(
                 200,
                 {

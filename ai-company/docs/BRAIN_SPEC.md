@@ -215,6 +215,11 @@ Những thứ **không bao giờ** được tự động duyệt:
 - **Gây nhiễu thường gặp** cần ghi lại khi phân tích: mùa vụ/Tết, Flash Sale, ngân sách quảng cáo thay đổi, sản phẩm hết hàng.
 - Ví dụ SRS (100 video): mỗi video là một `content_asset` có thuộc tính (độ dài, hook, chủ đề, giờ đăng). Số liệu kênh được gom vào. Data Analyst chạy phân tích theo thuộc tính. Content Agent nhận *bài học L2* (vd "video ≤ 30 giây có hook câu hỏi có tỉ lệ xem hết cao hơn, tương quan, 46 mẫu"). Growth Director có thể đề xuất A/B để nâng lên L3.
 
+**Triển khai 5b** (`app/learning/evidence.py`, `experience.py`, chi tiết ở `progress/sprint-5.md`):
+- L2 cần thêm kiểm định hoán vị p ≤ 0,05/k (Bonferroni theo số đặc trưng đã thử): không có thì 20–30 % bộ dữ liệu nhiễu ra L2;
+- L1 cần p hoán vị ≤ 0,1, tối đa 2 gợi ý mỗi (agent, loại việc); bài học có hạn xem lại 60 ngày;
+- L3 chưa tự sinh (cần thí nghiệm đăng ký trước, Sprint 7).
+
 ### 7.4. Học từ phản hồi của con người
 
 Đây là kênh đã chứng minh hiệu quả ở bộ não hiện tại. Kết quả duyệt được quy đổi như sau:
@@ -235,6 +240,7 @@ Những thứ **không bao giờ** được tự động duyệt:
   | Bấm **Góp ý** | Ghi chú hướng dẫn, như từ chối kèm góp ý |
   | Bấm **Duyệt** cho bài chờ duyệt | `approved` |
   | Không làm gì với bài đã tự xuất bản | **Không** tính là đồng ý. Chất lượng bài sẽ được đo bằng số liệu thật (GSC, thời gian đọc) sau 28 ngày |
+- **Triển khai 5b:** phản hồi nhân viên trên website (`/api/sync/feedback`) vào `website_feedback`, được tính khi Owner chưa kết luận (`web_approved/web_edited/web_rejected/web_retracted`); độ tin cậy Beta hiện ở tab Đánh giá của agent.
 - **Mới so với bản hiện tại:** khi nhân viên *sửa* bản nháp, hệ thống lưu bản diff. Learning Engine gom các mẫu sửa lặp lại (vd luôn bỏ câu mở đầu quảng cáo) thành ứng viên quy tắc phong cách, rồi đưa qua thẩm định.
 
 ## 8. Đánh giá độc lập

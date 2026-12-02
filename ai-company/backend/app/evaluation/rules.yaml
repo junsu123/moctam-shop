@@ -1,7 +1,7 @@
 # Rubric của Evaluation Service (BRAIN_SPEC §8). Sửa tệp này = tăng `version` (điểm cũ giữ rubric_version cũ).
 # Tầng 1 "tất định" là cổng chặn: tiêu chí thành công của việc hoặc lỗi chặn của Content Gate trượt thì điểm cả việc = 0.
 # Các mục mềm (items) cộng thành điểm tầng tất định. Tầng người, kinh doanh, LLM-judge xem service.py.
-version: 1.0.0
+version: 1.1.0   # 1.1.0 (Sprint 5b): phản hồi người gồm cả nhân viên duyệt bản nháp trên website
 weights:
   human: 0.6          # phản hồi của Owner: duyệt nguyên văn / sửa rồi duyệt / từ chối, gỡ bài
   deterministic: 0.25

@@ -39,6 +39,7 @@ class FakeSite:
         self.unpublished: list[int] = []
         self.blogs: list[dict[str, Any]] = []  # bài blog nhân viên đã đăng (để AI không viết trùng)
         self.unanswered: list[dict[str, Any]] = []  # câu khách hỏi trợ lý website mà chưa có câu trả lời
+        self.feedback: list[dict[str, Any]] = []  # kết quả nhân viên duyệt bản nháp AI (/api/sync/feedback)
         self.calls: list[str] = []
         self.down = False
 
@@ -66,6 +67,10 @@ class FakeSite:
                     "unanswered_questions": self.unanswered,
                 },
             )
+        if path == "/api/sync/feedback":
+            if auth != "Bearer key-read-xxxxxxxxxxxxxxxxxxxx":
+                return self._err(403, "FORBIDDEN", "Khóa không có quyền catalog:read.")
+            return httpx.Response(200, json={"items": self.feedback, "backlog": {}, "generated_at": "2026-12-02 10:00:00"})
         if path == "/api/sync/drafts":
             if auth != "Bearer key-drafts-xxxxxxxxxxxxxxxxxx":
                 return self._err(403, "FORBIDDEN", "Khóa không có quyền drafts:write.")
