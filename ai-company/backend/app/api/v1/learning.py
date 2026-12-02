@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.core import audit, db, security
 from app.core.errors import AppError
-from app.learning import feedback, manager, scheduler, service, sources
+from app.learning import feedback, manager, proposals, scheduler, service, sources
 
 router = APIRouter(tags=["learning"])
 Owner = Depends(security.require_role("owner", "manager"))
@@ -189,3 +189,54 @@ async def feedback_import(conn: AsyncConnection = Depends(db.get_db), cur: secur
         raise AppError("NOT_CONFIGURED", "Chưa kết nối website (Cài đặt → Website).", 503)
     await audit.record(conn, cur.actor, "learning.feedback_imported", "website_feedback", out)
     return out
+
+
+# ------------------------------------------------------------------ 5c: đề xuất cải thiện bộ não + chạy bóng
+@router.get("/learning/proposals")
+async def proposal_list(conn: AsyncConnection = Depends(db.get_db), cur: security.Current = Viewer) -> list[dict[str, Any]]:
+    rows = await db.all_(
+        conn,
+        "SELECT p.*, a.display_name AS agent_name, b.brain_version AS to_version, bb.brain_version AS from_version, ap.status AS approval_status, "
+        "(SELECT count(*) FROM brain_shadow_runs r WHERE r.proposal_id = p.id AND r.status = 'done') AS runs_done "
+        "FROM improvement_proposals p LEFT JOIN agents a ON a.agent_key = p.agent_key LEFT JOIN agent_brains b ON b.id = p.brain_id "
+        "LEFT JOIN agent_brains bb ON bb.id = p.base_brain_id LEFT JOIN approvals ap ON ap.id = p.approval_id "
+        "ORDER BY (p.status IN ('shadow','ready')) DESC, p.created_at DESC LIMIT 100",
+    )
+    return [dict(r) for r in rows]
+
+
+@router.get("/learning/proposals/{pid}/runs")
+async def proposal_runs(pid: str, conn: AsyncConnection = Depends(db.get_db), cur: security.Current = Viewer) -> list[dict[str, Any]]:
+    rows = await db.all_(
+        conn,
+        "SELECT r.id, r.task_id, t.title, t.task_type, r.status, r.real_score, r.shadow_score, r.shadow_output, t.output_data AS real_output, "
+        "r.cost_usd, r.error, r.finished_at FROM brain_shadow_runs r JOIN tasks t ON t.id = r.task_id "
+        "WHERE r.proposal_id = CAST(:p AS uuid) ORDER BY r.created_at",
+        {"p": pid},
+    )
+    return [dict(r) for r in rows]
+
+
+class ProposalIn(BaseModel):
+    agent_key: str = Field(pattern=r"^[a-z0-9_]+$")
+    note: str = Field(min_length=5, max_length=400)
+    shadow_target: int = Field(default=proposals.DEFAULT_TARGET, ge=1, le=50)
+
+
+@router.post("/learning/proposals", status_code=201)
+async def proposal_create(body: ProposalIn, conn: AsyncConnection = Depends(db.get_db), cur: security.Current = Owner) -> dict[str, Any]:
+    """Owner đề xuất một ghi chú làm việc cho agent: tạo bộ não bóng, chạy thử trên các việc thật tiếp theo rồi mới duyệt."""
+    pid = await proposals.create(conn, body.agent_key, [body.note], proposed_by=cur.actor, target=body.shadow_target)
+    return {"id": pid}
+
+
+class CancelIn(BaseModel):
+    reason: str = Field(default="", max_length=300)
+
+
+@router.post("/learning/proposals/{pid}/cancel")
+async def proposal_cancel(
+    pid: str, body: CancelIn, conn: AsyncConnection = Depends(db.get_db), cur: security.Current = Owner
+) -> dict[str, str]:
+    await proposals.cancel(conn, pid, cur.actor, body.reason or "Owner hủy")
+    return {"status": "cancelled"}

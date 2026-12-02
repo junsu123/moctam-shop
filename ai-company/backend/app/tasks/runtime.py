@@ -179,6 +179,11 @@ def system_prompt(b: Bundle, receivers: list[str], autonomy: int, brand: list[st
         *[f"- {r}" for r in i.role.responsibilities],
         "Luật cứng, không bao giờ vi phạm:",
         *[f"- {r}" for r in i.role.hard_rules],
+        *(
+            ["Cách làm đã kiểm chứng (từ bài học có bằng chứng, Owner đã duyệt):", *[f"- {n}" for n in i.role.working_notes]]
+            if i.role.working_notes
+            else []
+        ),
         "Nguyên tắc chung của công ty:",
         *[f"- {r}" for r in b.constitution.principles],
         f"Giọng văn: {v.tone}; mức trang trọng {v.formality:.1f}/1; {'được' if v.emoji else 'không'} dùng emoji.",

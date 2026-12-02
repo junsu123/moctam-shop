@@ -4,6 +4,7 @@ import { Check, FileText, GraduationCap, RotateCcw, ShieldAlert, Upload, X } fro
 import { useState } from "react";
 
 import { LessonsPanel, SessionsPanel } from "@/components/learning-lessons";
+import { ProposalsPanel } from "@/components/learning-proposals";
 import { useShell } from "@/components/shell";
 import { useConfirm } from "@/components/ui/dialog";
 import { Badge, Card, Empty, ErrorAlert, Loading, PageHeader, type Tone } from "@/components/ui/primitives";
@@ -13,7 +14,7 @@ import { api, ApiError, type KnowledgeCandidate, type KnowledgeChange, type Rese
 import { actorLabel, ago, when } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
 
-const TABS = ["cho-duyet", "gan-co", "da-hoc", "bai-hoc", "phien-hoc", "tu-choi", "nguon", "thay-doi"] as const;
+const TABS = ["cho-duyet", "gan-co", "da-hoc", "bai-hoc", "de-xuat", "phien-hoc", "tu-choi", "nguon", "thay-doi"] as const;
 type Tab = (typeof TABS)[number];
 const STATUS_OF: Partial<Record<Tab, string>> = { "cho-duyet": "review", "gan-co": "flagged", "da-hoc": "accepted", "tu-choi": "rejected" };
 const GATE: Record<string, string> = { source: "Nguồn", duplicate: "Trùng", relevance: "Liên quan", accuracy: "Chính xác", approval: "Duyệt" };
@@ -43,6 +44,7 @@ export default function LearningPage() {
           { id: "gan-co", label: "Bị gắn cờ", count: n("flagged") },
           { id: "da-hoc", label: "Đã học", count: n("accepted") },
           { id: "bai-hoc", label: "Bài học từ kinh nghiệm" },
+          { id: "de-xuat", label: "Đề xuất cải thiện" },
           { id: "phien-hoc", label: "Phiên học" },
           { id: "tu-choi", label: "Bị loại", count: n("rejected") },
           { id: "nguon", label: "Nguồn tài liệu" },
@@ -54,6 +56,8 @@ export default function LearningPage() {
           <Candidates key={tab} status={STATUS_OF[tab]!} onChange={reloadStats} />
         ) : tab === "bai-hoc" ? (
           <LessonsPanel />
+        ) : tab === "de-xuat" ? (
+          <ProposalsPanel />
         ) : tab === "phien-hoc" ? (
           <SessionsPanel onChange={reloadStats} />
         ) : tab === "nguon" ? (

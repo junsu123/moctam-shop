@@ -4,7 +4,7 @@ Hướng dẫn cho Claude Code khi làm việc trong thư mục này. Đọc h�
 
 ## Trạng thái dự án
 
-**ĐÃ DUYỆT KIẾN TRÚC (26/11/2026 22:43) · ĐÃ XONG: SPRINT 4 (Orchestration + lát cắt dọc: 4a, 4b, 4c-1, 4c-2; còn số liệu chi phí 1 tuần chạy thật, cần Owner) · ĐANG LÀM: SPRINT 5 (Learning Engine), chia 5a/5b/5c; 5a xong (đường duyệt kiến thức 5 cửa, sổ phiên bản, trích xuất cách ly, Trung tâm học tập), 5b xong (thang bằng chứng, phản hồi website, quy tắc phong cách, phiên học, gom trí nhớ), tiếp theo 5c (đề xuất cải thiện + bộ não bóng).**
+**ĐÃ DUYỆT KIẾN TRÚC (26/11/2026 22:43) · ĐÃ XONG: SPRINT 4 (Orchestration + lát cắt dọc: 4a, 4b, 4c-1, 4c-2; còn số liệu chi phí 1 tuần chạy thật, cần Owner) · ĐÃ XONG: SPRINT 5 (Learning Engine: 5a đường duyệt kiến thức, 5b thang bằng chứng + phản hồi website + phiên học, 5c đề xuất cải thiện + bộ não bóng; còn tiêu chí "một bài học L2 từ dữ liệu chạy thật", cần khóa API của Owner) · TIẾP THEO: SPRINT 6 (Chuyên viên đợt 1), chờ Owner trả lời Q-I1, Q-I6 và bảo bắt đầu.**
 
 Owner ưu tiên **trang quản trị trọn gói** (Control Center) có sớm. Thứ tự Sprint ghi trong `docs/IMPLEMENTATION_PLAN.md` §3.
 - Chỉ làm việc của Sprint hiện tại. Việc của Sprint sau thì ghi vào `docs/progress/` thay vì làm luôn.
@@ -71,4 +71,5 @@ Lệnh kiểm tra:
 - Agent chỉ tác động ra ngoài qua `app.tools.gateway.invoke` (Policy Engine + khóa chống trùng). Thêm công cụ: khai báo trong `app/tools/catalog.py`; công cụ chưa có tích hợp để `handler=None` (trả `NOT_CONFIGURED`).
 - Kiến thức mới (tài liệu, agent chia sẻ, dữ liệu website) chỉ vào trí nhớ chung/phòng qua `app.learning.service` (`propose` → 5 cửa của `validator` → `manager` ghi có phiên bản vào `knowledge_changes`). Không ghi `semantic` cấp công ty/phòng ở chỗ khác. Sửa luật duyệt thì tăng `validator.VERSION`.
 - Bài học từ kinh nghiệm chỉ do `app.learning.experience` ghi (thang bằng chứng ở `app.learning.evidence`, đổi luật thì tăng `evidence.VERSION`). Bài học L1/L2 không viết dạng nhân quả (`evidence.causal_phrases` phải rỗng).
+- Đổi bộ não do học tập chỉ qua `app.learning.proposals` (bản `shadow` → chạy bóng trên việc thật → Owner thăng hạng qua phê duyệt). Không đổi `agent_brains`/`active` ở chỗ khác; không bao giờ tự thăng hạng. Đề xuất không được đổi quy tắc cốt lõi (`registry.create_shadow` chặn).
 - Gọi website chỉ qua `app.integrations.website` (khóa theo phạm vi, mã lỗi của website giữ nguyên). Mọi bài ra website phải qua `app.content.gate` và hàng chờ `app.content.publishing`; không gọi `/api/sync/publish` ở chỗ khác.

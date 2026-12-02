@@ -581,3 +581,56 @@ export type LearningSession = {
   started_at: string;
   finished_at: string | null;
 };
+
+export type ShadowComparison = {
+  n: number;
+  failed_runs: number;
+  wins: number;
+  ties: number;
+  losses: number;
+  mean_real: number | null;
+  mean_shadow: number | null;
+  mean_diff: number | null;
+  p_sign_flip: number | null;
+  gate_failed_real: number;
+  gate_failed_shadow: number;
+  judge_used: boolean;
+  cost_usd: number;
+  verdict: "better" | "worse" | "unclear" | "no_data";
+  advice: string;
+};
+export type ImprovementProposal = {
+  id: string;
+  agent_key: string;
+  agent_name: string | null;
+  component: "working_notes" | "bundle";
+  proposal: string;
+  evidence: { lesson_id?: string; n?: number; diff?: number; p_perm?: number }[];
+  from_version: string | null;
+  to_version: string | null;
+  shadow_target: number;
+  runs_done: number;
+  shadow_results: Partial<ShadowComparison>;
+  approval_id: string | null;
+  approval_status: string | null;
+  status: "shadow" | "ready" | "approved" | "rejected" | "cancelled";
+  status_reason: string | null;
+  proposed_by: string;
+  decided_by: string | null;
+  decided_at: string | null;
+  created_at: string;
+};
+export type ShadowRun = {
+  id: string;
+  task_id: string;
+  title: string;
+  task_type: string;
+  status: "pending" | "done" | "failed";
+  real_score: { auto: number; judge: number | null; deterministic: number; gate_failed: boolean; failed: string[] } | null;
+  shadow_score: { auto: number; judge: number | null; deterministic: number; gate_failed: boolean; failed: string[] } | null;
+  shadow_output: unknown;
+  real_output: unknown;
+  cost_usd: number | string;
+  error: string | null;
+  finished_at: string | null;
+};

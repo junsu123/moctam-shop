@@ -1,6 +1,6 @@
 # IMPLEMENTATION_PLAN: kế hoạch triển khai
 
-> Trạng thái: **v0.2 đã duyệt** (26/11/2026 22:43). **Sprint 0, 1, 2, 3 xong** (báo cáo ở `progress/`); Sprint 4 xong (4a/4b/4c-1/4c-2, `progress/sprint-4.md`; còn số liệu chi phí 1 tuần chạy thật, cần Owner); **Sprint 5 đang làm**: 5a xong (đường duyệt kiến thức), 5b xong (thang bằng chứng, phản hồi website, phiên học; `progress/sprint-5.md`), tiếp theo 5c (bộ não bóng). Owner ưu tiên trang quản trị trọn gói, nên Control Center có từ Sprint 1 và lớn dần theo từng Sprint (§3).
+> Trạng thái: **v0.2 đã duyệt** (26/11/2026 22:43). **Sprint 0, 1, 2, 3 xong** (báo cáo ở `progress/`); Sprint 4 xong (4a/4b/4c-1/4c-2, `progress/sprint-4.md`; còn số liệu chi phí 1 tuần chạy thật, cần Owner); **Sprint 5 xong** (5a, 5b, 5c; `progress/sprint-5.md`; còn tiêu chí bài học L2 từ dữ liệu chạy thật, cần Owner); tiếp theo Sprint 6, chờ Q-I1, Q-I6. Owner ưu tiên trang quản trị trọn gói, nên Control Center có từ Sprint 1 và lớn dần theo từng Sprint (§3).
 
 ## 1. Tóm tắt cho Owner
 

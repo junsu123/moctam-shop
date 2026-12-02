@@ -5,8 +5,8 @@ Sprint 5 chia làm ba phần, mỗi phần một PR để Owner duyệt dần:
 | Phần | Nội dung | Trạng thái |
 |---|---|---|
 | **5a** | Đường duyệt kiến thức 5 cửa, sổ phiên bản + quay lại bản trước, thu nguồn + trích xuất cách ly, đồng bộ nhãn sản phẩm, trang **Trung tâm học tập** (LT-01…04, 07, 08) | **xong** (PR #16) |
-| **5b** | Thang bằng chứng L0–L2 (LT-06), độ tin cậy Beta theo agent × loại việc, nhập phản hồi nhân viên trên website, mẫu sửa lặp lại → quy tắc phong cách, Learning Scheduler + phiên học, gom trí nhớ cũ | **xong** (PR này) |
-| **5c** | Đề xuất cải thiện bộ não (`improvement_proposals`) + chạy bóng (shadow) trên việc thật, so sánh điểm, Owner thăng hạng | chưa làm |
+| **5b** | Thang bằng chứng L0–L2 (LT-06), độ tin cậy Beta theo agent × loại việc, nhập phản hồi nhân viên trên website, mẫu sửa lặp lại → quy tắc phong cách, Learning Scheduler + phiên học, gom trí nhớ cũ | **xong** (PR #18) |
+| **5c** | Đề xuất cải thiện bộ não (`improvement_proposals`) + chạy bóng (shadow) trên việc thật, so sánh theo cặp, Owner thăng hạng | **xong** (PR này) |
 
 ## Phần 5a: đường duyệt kiến thức (29/11/2026)
 
@@ -140,4 +140,62 @@ Sau phần này:
 - **Gom trí nhớ không xóa sau 12 tháng**: bản gốc chỉ `retired`. Vai trò `aico_learning` chưa có quyền xóa; việc xóa theo hạn giữ để Sprint 9 (cùng sao lưu).
 - **Đặc trưng còn ít** (7 đặc trưng đọc được từ dữ liệu hiện có). Số liệu kinh doanh (GSC, thời gian đọc) vào khi có tích hợp ở Sprint 8.
 - **Tiêu chí thoát Sprint 5 "một bài học L2 từ dữ liệu thật"** chưa đạt: cần chạy thật với khóa API của anh/chị và từ 10 việc đã chấm mỗi loại. Test đã chứng minh đường đi trên CSDL thật; con số thật sẽ ghi vào đây khi có.
-- **Bộ não bóng + đề xuất cải thiện** tách sang 5c: cần runtime chạy lại một việc với bộ não khác mà không tác động ra ngoài, đủ lớn để thành một PR riêng.
+- **Bộ não bóng + đề xuất cải thiện** tách sang 5c (xem bên dưới).
+
+## Phần 5c: đề xuất cải thiện bộ não + chạy bóng (02/12/2026)
+
+Sau phần này, bộ não của agent được **cải thiện an toàn** theo đúng BRAIN_SPEC §9:
+1. **Đề xuất.** Ba nguồn:
+   - AI tự đề xuất từ bài học L2 mà agent làm theo được (độ dài, tiêu đề dạng câu hỏi, gắn sản phẩm, loại bài);
+   - anh/chị gõ một ghi chú làm việc ở trang Học tập → Đề xuất cải thiện;
+   - anh/chị đưa bản nháp từ tệp YAML vào chạy bóng (nút đã có ở trang Agent).
+
+   Đề xuất tạo **phiên bản bộ não mới** = bản đang chạy + "Cách làm đã kiểm chứng" (`working_notes`), tăng `brain_version` và `prompt_version`. **Không đổi được quy tắc cốt lõi hay quyền công cụ.**
+2. **Chạy bóng.** Mỗi việc thật vừa xong của agent được chạy lại **bước viết kết quả** với bộ não mới, trên đúng đầu vào, trí nhớ đã truy hồi, kết quả công cụ và góp ý của lần chạy thật (đọc từ checkpoint). Không gọi công cụ, không giao, không đổi việc, không ghi trí nhớ; chi phí vẫn vào sổ chi phí (`shadow:compose`).
+3. **So sánh theo cặp.** Cùng thước đo cho bản thật và bản bóng: rubric tất định (cổng bắt buộc + mục mềm) + giám khảo AI khác họ (nếu bật). Kết quả: thắng/hòa/thua, điểm trung bình, kiểm định đổi dấu, số lần trượt cổng, lời khuyên ("tốt hơn rõ", "kém hơn: nên từ chối", "chưa rõ").
+4. **Anh/chị quyết.** Đủ số việc (mặc định 5) → phê duyệt "Thăng hạng bộ não" kèm kết quả so sánh ở trang Phê duyệt. Duyệt → bản mới chạy chính thức; từ chối → bỏ. Quay lại bản trước vẫn là một thao tác. **Không bao giờ tự thăng hạng.**
+
+### Đã xong (kèm bằng chứng)
+
+- Migration `0010_brain_shadow` (up/down/up): `improvement_proposals` (mỗi agent một đề xuất mở), `brain_shadow_runs` (mỗi việc một lần chạy bóng, điểm cả hai bản, kết quả bản bóng, chi phí).
+- `brain/schema.py`: `identity.role.working_notes` (tối đa 20 dòng). `loader.normalize` bỏ trường này khi rỗng, nên **hash của mọi bộ não đã lưu không đổi** (có test kiểm cả 15 agent).
+- `brain/registry.py`:
+  - `create_shadow` từ chối nếu đổi quy tắc cốt lõi (`CORE_RULES_CHANGED`), không tăng phiên bản, hoặc trùng bản đã có;
+  - duyệt/từ chối phê duyệt bộ não cập nhật trạng thái đề xuất;
+  - **đồng bộ YAML không làm mất ghi chú đã duyệt**: tệp YAML không khai báo `working_notes` thì giữ ghi chú từ bản đang chạy. Tệp YAML cũ hơn bản AI đề xuất đã duyệt thì báo `behind`, không báo lỗi.
+- `learning/proposals.py`: đề xuất, xếp hàng, chạy bóng (gọi model ngoài giao dịch, lỗi thử lại 2 lần), so sánh, chốt + phê duyệt, hủy. Bản gốc đổi trong lúc chạy bóng → tự hủy, vì so sánh không còn công bằng.
+- Phiên học hằng đêm thêm bước AI đề xuất từ bài học L2. Worker chạy bóng mỗi phút (vài việc mỗi lượt).
+- API `GET/POST /learning/proposals`, `GET /learning/proposals/{id}/runs`, `POST /learning/proposals/{id}/cancel`.
+- Giao diện:
+  - trang Học tập thêm tab **Đề xuất cải thiện** (biểu mẫu, tiến độ chạy bóng, kết quả so sánh, xem từng việc, hủy, nút sang trang Phê duyệt);
+  - thẻ phê duyệt bộ não hiện tóm tắt chạy bóng.
+- Worker: chấm điểm và duyệt kiến thức định kỳ chạy trong khối bắt lỗi riêng (trước đây một lỗi ở đó làm lượt đó bỏ qua việc nhận task); log ghi kèm mã lỗi.
+
+### Kiểm thử
+
+| Test | Nội dung | Kết quả |
+|---|---|---|
+| so sánh | 5 cặp đều thắng → "tốt hơn" (p = 0,0625); 4 cặp → "chưa rõ"; trượt cổng nhiều hơn → "kém hơn"; không có dữ liệu | đạt |
+| ghi chú từ bài học | câu chữ tương quan, không từ nhân quả; giờ đăng không đề xuất (không phải việc agent chọn) | đạt |
+| hash ổn định | 15 bộ não đã lưu: thêm trường mới không đổi hash | đạt |
+| luồng đầy đủ | Owner đề xuất → 5 việc FAQ thật vẫn chạy bộ não cũ → chạy bóng 5 việc: **không** thêm lời gọi công cụ, bài đăng, tin nhắn, trí nhớ; task không đổi; 5 lời gọi `shadow:compose` đúng đầu vào; so sánh "tốt hơn" (giám khảo 0,8 so với 0,5, tất định bằng nhau) → phê duyệt → thăng hạng → việc sau có ghi chú trong system prompt → đồng bộ YAML báo `behind` → quay lại bản trước | đạt |
+| YAML giữ ghi chú | tăng brain_version trong tệp YAML (không có ghi chú) → bản nháp mới vẫn có ghi chú đã duyệt | đạt |
+| AI đề xuất + hủy | bài học L2 "gắn sản phẩm" → đề xuất; chạy lại không đề xuất trùng; bản gốc đổi → tự hủy, bản bóng bị loại | đạt |
+| bản nháp YAML vào chạy bóng | tạo đề xuất loại `bundle`, gắn vào phê duyệt thăng hạng đã có | đạt |
+| API | tạo, 409 khi đã có đề xuất mở, danh sách, hủy, 409 khi hủy lần hai, không tạo lại bản giống hệt bản đã bị loại | đạt |
+| E2E 8v | Owner tạo bộ não bóng từ biểu mẫu → thẻ "Đang chạy bóng 0/3", "1.0.0 → 1.0.1" → hủy | đạt |
+
+### Khác với thiết kế (ghi rõ để Owner biết)
+
+- **Chạy bóng chỉ chạy lại bước viết kết quả** (với đúng bằng chứng của lần chạy thật), không chạy lại bước lập kế hoạch và dùng công cụ. Lý do: chạy lại công cụ là tác động ra ngoài thật (đăng bài, gửi tin) hoặc tốn tiền mà không đem chấm được. Hệ quả: đề xuất làm agent *chọn công cụ khác* thì chạy bóng không đo được; ghi chú làm việc chủ yếu ảnh hưởng cách viết, nên hợp với cách đo này.
+- **Thước đo chạy bóng không có phản hồi người** (bản bóng không giao cho ai). Chỉ dùng rubric tất định + giám khảo AI khác họ; giám khảo chưa chắc khớp với anh/chị (độ khớp hiện ở tab Đánh giá). Vì vậy hệ thống chỉ **khuyên**, anh/chị quyết.
+- **AI chỉ đề xuất ghi chú làm việc**, không đề xuất sửa phần khác của bộ não (tính cách, cách nghĩ, mô hình). Sửa những phần đó vẫn qua tệp YAML + Owner duyệt (và có thể chạy bóng).
+- 5 việc mặc định là ít: kiểm định đổi dấu với 5 cặp chỉ đạt p = 0,0625 khi bản mới thắng cả 5. Anh/chị có thể đặt nhiều việc hơn khi tạo đề xuất.
+
+## Tổng kết Sprint 5
+
+**Mã đã xong cả 3 phần** (5a PR #16, 5b PR #18, 5c PR này): đường duyệt kiến thức 5 cửa có phiên bản, thang bằng chứng có kiểm định đúng mức, học từ phản hồi của anh/chị và nhân viên website, phiên học, gom trí nhớ, cải thiện bộ não qua chạy bóng + Owner thăng hạng. LT-01…08 đạt (LT-05 qua AC-BRAIN-01).
+
+**Còn một tiêu chí thoát cần Owner:** "một bài học L2 sinh ra từ dữ liệu thật có nhãn tương quan". Cần nhập khóa API Claude/OpenAI và hệ thống chạy thật đủ ≥ 10 việc đã chấm cho một loại việc (cùng tuần chạy thật còn thiếu của Sprint 4). Đường đi đã được chứng minh trên CSDL thật trong test; con số thật sẽ ghi vào đây.
+
+**Sprint 6** (Chuyên viên đợt 1: Social, Creative, Data Analyst) cần trả lời trước Q-I1 (website đã gắn Google Analytics/Search Console chưa) và Q-I6 (dịch vụ tạo ảnh/video).

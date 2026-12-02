@@ -34,6 +34,8 @@ PROFILES = _seed_profiles()
 
 # Bảng có dữ liệu do người dùng/hệ thống sinh ra (xóa giữa các test); bảng cấu hình (agents, registry) giữ nguyên
 RESET_TABLES = [
+    "brain_shadow_runs",
+    "improvement_proposals",
     "learning_sessions",
     "experience_lessons",
     "website_feedback",
