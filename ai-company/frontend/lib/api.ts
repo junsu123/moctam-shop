@@ -368,6 +368,7 @@ export type AgentEvaluation = {
   enough: boolean;
   human: { samples: number; verbatim: number; rate: number | null; ci95: [number, number] | null };
   judge_agreement: { samples: number; kappa: number | null; weight: number };
+  reliability: { task_type: string; n: number; success: number; failure: number; mean: number; lo: number; hi: number }[];
   recent: { id: string; task_id: string; task_type: string; outcome: string; score: number | string | null; human_verdict: string | null; scored_at: string | null; title: string; gate_failed: boolean | null }[];
 };
 
@@ -535,4 +536,48 @@ export type KnowledgeChange = {
   approved_by: string;
   proposed_by: string | null;
   created_at: string;
+};
+
+export type ExperienceLesson = {
+  id: string;
+  agent_key: string;
+  agent_name: string | null;
+  task_type: string;
+  feature: string;
+  value: string;
+  label: string;
+  level: "L0" | "L1" | "L2" | "L3";
+  n_a: number;
+  n_b: number;
+  mean_a: number | string;
+  mean_b: number | string;
+  diff: number | string;
+  ci_low: number | string | null;
+  ci_high: number | string | null;
+  p_better: number | string | null;
+  p_perm: number | string;
+  k_tests: number;
+  confounders: string[];
+  method_version: string;
+  memory_id: string | null;
+  review_at: string | null;
+  updated_at: string;
+};
+export type LearningSession = {
+  id: string;
+  agent_key: string | null;
+  agent_name: string | null;
+  goal: string;
+  trigger: "schedule" | "failure" | "owner";
+  status: "running" | "completed" | "failed";
+  summary: {
+    totals?: { L1: number; L2: number; written: number; retired: number; consolidated: number; gaps: number };
+    feedback?: { seen?: number; applied?: number; not_configured?: number; error?: string };
+    style?: { proposed?: number; error?: string };
+    agents?: Record<string, { gaps?: { task_id: string; title: string; why: string; note: string | null }[] }>;
+  };
+  error: string | null;
+  created_by: string;
+  started_at: string;
+  finished_at: string | null;
 };

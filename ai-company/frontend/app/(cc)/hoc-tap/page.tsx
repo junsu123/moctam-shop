@@ -3,6 +3,7 @@
 import { Check, FileText, GraduationCap, RotateCcw, ShieldAlert, Upload, X } from "lucide-react";
 import { useState } from "react";
 
+import { LessonsPanel, SessionsPanel } from "@/components/learning-lessons";
 import { useShell } from "@/components/shell";
 import { useConfirm } from "@/components/ui/dialog";
 import { Badge, Card, Empty, ErrorAlert, Loading, PageHeader, type Tone } from "@/components/ui/primitives";
@@ -12,7 +13,7 @@ import { api, ApiError, type KnowledgeCandidate, type KnowledgeChange, type Rese
 import { actorLabel, ago, when } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
 
-const TABS = ["cho-duyet", "gan-co", "da-hoc", "tu-choi", "nguon", "thay-doi"] as const;
+const TABS = ["cho-duyet", "gan-co", "da-hoc", "bai-hoc", "phien-hoc", "tu-choi", "nguon", "thay-doi"] as const;
 type Tab = (typeof TABS)[number];
 const STATUS_OF: Partial<Record<Tab, string>> = { "cho-duyet": "review", "gan-co": "flagged", "da-hoc": "accepted", "tu-choi": "rejected" };
 const GATE: Record<string, string> = { source: "Nguồn", duplicate: "Trùng", relevance: "Liên quan", accuracy: "Chính xác", approval: "Duyệt" };
@@ -31,7 +32,7 @@ export default function LearningPage() {
     <>
       <PageHeader
         title="Trung tâm học tập"
-        description="Kiến thức mới (từ tài liệu anh/chị tải lên, chia sẻ giữa các agent, nhãn sản phẩm trên website) đi qua 5 cửa: nguồn, trùng, liên quan, chính xác, duyệt. Thứ chạm quyền, chính sách hay sức khỏe luôn chờ anh/chị."
+        description="Kiến thức mới (tài liệu anh/chị tải lên, chia sẻ giữa các agent, nhãn sản phẩm và góp ý của nhân viên trên website) đi qua 5 cửa: nguồn, trùng, liên quan, chính xác, duyệt. Thứ chạm quyền, chính sách, quy trình hay sức khỏe luôn chờ anh/chị. Bài học từ kinh nghiệm chỉ thành khi đủ bằng chứng."
       />
       <Tabs
         label="Trung tâm học tập"
@@ -41,6 +42,8 @@ export default function LearningPage() {
           { id: "cho-duyet", label: "Chờ anh/chị duyệt", count: n("review") },
           { id: "gan-co", label: "Bị gắn cờ", count: n("flagged") },
           { id: "da-hoc", label: "Đã học", count: n("accepted") },
+          { id: "bai-hoc", label: "Bài học từ kinh nghiệm" },
+          { id: "phien-hoc", label: "Phiên học" },
           { id: "tu-choi", label: "Bị loại", count: n("rejected") },
           { id: "nguon", label: "Nguồn tài liệu" },
           { id: "thay-doi", label: "Sổ thay đổi", count: stats?.changes_7d },
@@ -49,6 +52,10 @@ export default function LearningPage() {
       <TabPanel id={tab}>
         {STATUS_OF[tab] ? (
           <Candidates key={tab} status={STATUS_OF[tab]!} onChange={reloadStats} />
+        ) : tab === "bai-hoc" ? (
+          <LessonsPanel />
+        ) : tab === "phien-hoc" ? (
+          <SessionsPanel onChange={reloadStats} />
         ) : tab === "nguon" ? (
           <Sources onChange={reloadStats} />
         ) : (

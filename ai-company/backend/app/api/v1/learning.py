@@ -1,4 +1,5 @@
-"""API Trung tâm học tập (Sprint 5a): ứng viên kiến thức + 5 cửa, kiến thức đã học + phiên bản/rollback, nguồn tài liệu, sổ thay đổi."""
+"""API Trung tâm học tập. 5a: ứng viên kiến thức + 5 cửa, kiến thức đã học + phiên bản/rollback, nguồn tài liệu, sổ thay đổi.
+5b: bài học theo thang bằng chứng, phiên học (Learning Scheduler), nhập phản hồi website."""
 
 from __future__ import annotations
 
@@ -10,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.core import audit, db, security
 from app.core.errors import AppError
-from app.learning import manager, service, sources
+from app.learning import feedback, manager, scheduler, service, sources
 
 router = APIRouter(tags=["learning"])
 Owner = Depends(security.require_role("owner", "manager"))
@@ -132,4 +133,59 @@ async def products_sync(conn: AsyncConnection = Depends(db.get_db), cur: securit
     out = await sources.sync_products(conn)
     if "not_configured" in out:
         raise AppError("NOT_CONFIGURED", "Chưa kết nối website (Cài đặt → Website).", 503)
+    return out
+
+
+# ------------------------------------------------------------------ 5b: bài học, phiên học, phản hồi website
+@router.get("/learning/lessons")
+async def lesson_list(
+    level: Literal["L1", "L2", "hints_and_lessons", "all"] = "hints_and_lessons",
+    agent: str | None = Query(default=None, pattern=r"^[a-z0-9_]+$"),
+    conn: AsyncConnection = Depends(db.get_db),
+    cur: security.Current = Viewer,
+) -> list[dict[str, Any]]:
+    lv = {"L1": ["L1"], "L2": ["L2"], "hints_and_lessons": ["L1", "L2"], "all": ["L0", "L1", "L2", "L3"]}[level]
+    rows = await db.all_(
+        conn,
+        "SELECT l.id, l.agent_key, a.display_name AS agent_name, l.task_type, l.feature, l.value, l.label, l.level, l.n_a, l.n_b, "
+        "l.mean_a, l.mean_b, l.diff, l.ci_low, l.ci_high, l.p_better, l.p_perm, l.k_tests, l.confounders, l.method_version, "
+        "l.memory_id, l.review_at, l.first_seen_at, l.updated_at FROM experience_lessons l LEFT JOIN agents a ON a.agent_key = l.agent_key "
+        "WHERE l.level = ANY(:lv) AND (CAST(:a AS text) IS NULL OR l.agent_key = :a) "
+        "ORDER BY l.level DESC, abs(l.diff) DESC, l.updated_at DESC LIMIT 300",
+        {"lv": lv, "a": agent},
+    )
+    return [dict(r) for r in rows]
+
+
+@router.get("/learning/sessions")
+async def session_list(conn: AsyncConnection = Depends(db.get_db), cur: security.Current = Viewer) -> list[dict[str, Any]]:
+    rows = await db.all_(
+        conn,
+        "SELECT s.id, s.agent_key, a.display_name AS agent_name, s.goal, s.trigger, s.budget_usd, s.spent_usd, s.status, s.summary, "
+        "s.error, s.created_by, s.started_at, s.finished_at FROM learning_sessions s LEFT JOIN agents a ON a.agent_key = s.agent_key "
+        "ORDER BY s.started_at DESC LIMIT 50",
+    )
+    return [dict(r) for r in rows]
+
+
+class SessionIn(BaseModel):
+    agent_key: str | None = Field(default=None, pattern=r"^[a-z0-9_]+$")
+    goal: str = Field(default="", max_length=500)
+
+
+@router.post("/learning/sessions", status_code=201)
+async def session_start(body: SessionIn, cur: security.Current = Owner) -> dict[str, Any]:
+    """Owner bấm "Học ngay". Chạy ngay trong request (các bước không gọi model, vài giây), giao dịch riêng từng bước."""
+    goal = body.goal.strip() or ("Owner yêu cầu học ngay" + (f" cho {body.agent_key}" if body.agent_key else " cho cả công ty"))
+    async with db.engine().begin() as c:
+        sid = await scheduler.start(c, agent_key=body.agent_key, trigger="owner", goal=goal, actor=cur.actor)
+    return await scheduler.run(sid)
+
+
+@router.post("/learning/feedback/import")
+async def feedback_import(conn: AsyncConnection = Depends(db.get_db), cur: security.Current = Owner) -> dict[str, int]:
+    out = await feedback.import_website(conn)
+    if "not_configured" in out:
+        raise AppError("NOT_CONFIGURED", "Chưa kết nối website (Cài đặt → Website).", 503)
+    await audit.record(conn, cur.actor, "learning.feedback_imported", "website_feedback", out)
     return out

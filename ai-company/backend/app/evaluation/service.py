@@ -80,6 +80,11 @@ async def human(conn: AsyncConnection, t: dict[str, Any]) -> tuple[float | None,
     )
     if pub and pub["status"] in ("retracted", "cancelled") and str(pub["retracted_by"] or "").startswith(("user:", "telegram:")):
         return scale["reject"], "retracted", {"reason": pub["retract_reason"]}
+    from app.learning import feedback as web_feedback
+
+    web = await web_feedback.for_task(conn, tid)  # nhân viên duyệt bản nháp trên website (Sprint 5b)
+    if web and web["status"] == "retracted":
+        return scale["reject"], "web_retracted", {"note": web["note"]}
     fb = await db.scalar(
         conn,
         "SELECT count(*) FROM audit_logs WHERE action = 'publish.feedback' AND resource IN "
@@ -117,6 +122,12 @@ async def human(conn: AsyncConnection, t: dict[str, Any]) -> tuple[float | None,
             score, verdict = scale["changes"], "approved_after_changes" if last == "approve" else "changes_requested"
     elif appr and appr["status"] == "approved":
         score, verdict, details = scale["approve"], "approved", {"by": appr["decided_by"]}
+    elif web:  # Owner chưa kết luận: dùng kết quả nhân viên duyệt trên website
+        score, verdict = {"approved": (scale["approve"], "web_approved"), "edited": (scale["changes"], "web_edited"),
+                          "rejected": (scale["reject"], "web_rejected")}[web["status"]]  # fmt: skip
+        details = {"note": web["note"], "client_ref": web["client_ref"]}
+        if verdict == "web_rejected":
+            return score, verdict, details
     if fb:  # Owner góp ý cho bài đã đăng: đạt nhưng cần sửa (không cao hơn mức "sửa rồi duyệt")
         score = min(score if score is not None else scale["changes"], scale["changes"])
         verdict, details = "feedback", {**details, "feedback": int(fb)}
@@ -334,6 +345,37 @@ def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float] | None:
     return round(max(0.0, c - h), 3), round(min(1.0, c + h), 3)
 
 
+# Quy đổi kết quả duyệt của người thành (đạt, không đạt) cho độ tin cậy Beta (BRAIN_SPEC §7.4)
+VERDICT_WEIGHT: dict[str, tuple[float, float]] = {
+    "approved": (1.0, 0.0), "web_approved": (1.0, 0.0),
+    "approved_after_changes": (0.6, 0.4), "changes_requested": (0.6, 0.4), "feedback": (0.6, 0.4), "web_edited": (0.6, 0.4),
+    "rejected": (0.0, 1.0), "retracted": (0.0, 1.0), "web_rejected": (0.0, 1.0), "web_retracted": (0.0, 1.0),
+}  # fmt: skip
+
+
+async def reliability(conn: AsyncConnection, agent_key: str, days: int = 90) -> list[dict[str, Any]]:
+    """Độ tin cậy Beta(1 + đạt, 1 + không đạt) theo (agent, loại việc) trên 90 ngày, chỉ từ phản hồi của người."""
+    from app.learning import evidence
+
+    rows = await db.all_(
+        conn,
+        "SELECT task_type, human_verdict FROM experience_records WHERE agent_key = :a AND human_verdict IS NOT NULL "
+        "AND created_at >= now() - make_interval(days => :d)",
+        {"a": agent_key, "d": days},
+    )
+    acc: dict[str, list[float]] = {}
+    for r in rows:
+        w = VERDICT_WEIGHT.get(str(r["human_verdict"]))
+        if w:
+            a = acc.setdefault(r["task_type"], [0.0, 0.0, 0])
+            a[0], a[1], a[2] = a[0] + w[0], a[1] + w[1], a[2] + 1
+    return [
+        {"task_type": tt, "n": int(n), "success": round(sv, 1), "failure": round(fv, 1),
+         **evidence.beta_summary(sv, fv, seed=evidence.seed_of(agent_key, tt, n))}
+        for tt, (sv, fv, n) in sorted(acc.items())
+    ]  # fmt: skip
+
+
 async def summary(conn: AsyncConnection, agent_key: str, days: int = 90) -> dict[str, Any]:
     since = datetime.now(UTC).timestamp() - days * 86400
     rows = [
@@ -368,6 +410,7 @@ async def summary(conn: AsyncConnection, agent_key: str, days: int = 90) -> dict
             "ci95": wilson(verbatim, len(hv)),
         },
         "judge_agreement": await judge_agreement(conn),
+        "reliability": await reliability(conn, agent_key, days),
         "recent": [
             {k: (str(v) if k in ("id", "task_id") else v) for k, v in r.items() if k != "score_breakdown"}
             | {"gate_failed": (r["score_breakdown"] or {}).get("gate_failed")}

@@ -92,5 +92,10 @@ async def unpublish(conn: AsyncConnection, content_id: int, reason: str) -> dict
     return dict(await call(conn, "POST", "/api/sync/unpublish", "publish", {"content_id": content_id, "reason": reason}))
 
 
+async def feedback(conn: AsyncConnection) -> dict[str, Any]:
+    """Kết quả nhân viên duyệt bản nháp/bài AI (120 ngày theo ngày website nhận). Không có dữ liệu khách."""
+    return dict(await call(conn, "GET", "/api/sync/feedback", "read"))
+
+
 async def draft(conn: AsyncConnection, items: list[dict[str, Any]]) -> dict[str, Any]:
     return dict(await call(conn, "POST", "/api/sync/drafts", "drafts", {"items": items}))

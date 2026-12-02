@@ -23,7 +23,7 @@ from app.core import db
 from app.memory import store as mem
 from app.memory import textnorm
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"  # 1.1.0 (5b): bằng chứng `feedback:` (nhân viên duyệt trên website) và `review:` (người review việc)
 DUP_SIMILARITY = 0.8  # pg_trgm trên văn bản đã bỏ dấu (BRAIN_SPEC ghi 0,92 cho tương đồng ngữ nghĩa bằng vector)
 AUTO_SCORE = 0.7
 TRUST_SCORE = {"owner": 1.0, "verified_external": 0.9, "internal": 0.7, "unverified_external": 0.4}
@@ -69,6 +69,21 @@ async def sources_of(conn: AsyncConnection, c: dict[str, Any]) -> list[dict[str,
             src = await db.one(conn, "SELECT id, trust, url FROM research_sources WHERE id::text = :i", {"i": text[7:]})
             if src:
                 out.append({"key": f"source:{src['id']}", "trust": src["trust"], "verified": True, "text": text})
+            continue
+        if text.startswith("feedback:"):  # nhân viên duyệt bản nháp trên website (Sprint 5b)
+            if await db.scalar(conn, "SELECT 1 FROM website_feedback WHERE client_ref = :r AND note IS NOT NULL", {"r": text[9:]}):
+                out.append({"key": text, "trust": "internal", "verified": True, "text": text})
+            continue
+        if text.startswith("review:"):  # review:<task_id>:<vòng>: người review góp ý
+            tid, _, rnd = text[7:].rpartition(":")
+            rv = await db.one(
+                conn,
+                "SELECT reviewer FROM task_reviews WHERE task_id::text = :t AND round = :r AND notes IS NOT NULL",
+                {"t": tid, "r": int(rnd) if rnd.isdigit() else -1},
+            )
+            if rv:
+                human = str(rv["reviewer"]).startswith("user:") or rv["reviewer"] == "owner"
+                out.append({"key": text, "trust": "owner" if human else "internal", "verified": True, "text": text})
             continue
         if text in ("owner", "user:owner") or text.startswith("user:"):
             out.append({"key": "owner", "trust": "owner", "verified": True, "text": text})

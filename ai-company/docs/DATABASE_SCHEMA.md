@@ -117,6 +117,12 @@ CREATE POLICY mem_write_episodic ON agent_memories FOR INSERT
 - `knowledge_changes` (mới): `scope`, `topic`, `version` (`UNIQUE(scope, version)`), `action` (`add/update/merge_evidence/rollback/retire`), `memory_id`, `previous_memory_id`, `candidate_id`, `diff`, `sources`, `proposed_by`, `approved_by`, `checks`.
 - RLS: `aico_learning` được `UPDATE` `semantic_memories` (gộp bằng chứng).
 
+**Đã làm ở Sprint 5b (`0009_learning_5b`):**
+- `learning_sessions` như bảng trên, thêm `spent_usd`, `error`, `created_by`, `started_at/finished_at`; `agent_key` NULL = phiên toàn công ty; chỉ mục duy nhất một phiên `running` mỗi phạm vi.
+- `experience_lessons` (mới): `agent_key`, `task_type`, `feature`, `value`, `label`, `level` (L0–L3), `n_a/n_b`, `mean_a/mean_b`, `diff`, `ci_low/ci_high` (bootstrap), `p_better` (Beta), `p_perm` (hoán vị), `k_tests`, `confounders`, `sample_ids`, `method_version`, `memory_id`, `review_at`; `UNIQUE(agent_key, task_type, feature, value)`.
+- `website_feedback` (mới): `client_ref` (khóa), `kind`, `task_id`, `agent_key`, `status` (`pending/approved/edited/rejected/retracted/other`), `note`, `reviewed_at`, `applied_status/applied_at`.
+- `improvement_proposals`: để Sprint 5c.
+
 ## 6. Nhiệm vụ
 
 | Bảng | Cột chính | Ghi chú |
