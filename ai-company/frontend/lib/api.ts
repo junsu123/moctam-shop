@@ -485,3 +485,54 @@ export type GateConfig = {
   max_title_chars: number;
   use_classifier: boolean;
 };
+
+export type KnowledgeGate = { ok: boolean; score: number; detail: string };
+export type KnowledgeCandidate = {
+  id: string;
+  proposed_by: string;
+  target_scope: string;
+  title: string;
+  claim: string;
+  evidence: unknown[];
+  trust: string;
+  kind: "semantic" | "procedural";
+  category: string;
+  topic: string | null;
+  status: "pending" | "review" | "accepted" | "rejected" | "duplicate" | "flagged";
+  gates: Record<string, KnowledgeGate>;
+  score: number | string | null;
+  risk: "low" | "medium" | "high" | null;
+  flags: string[];
+  resulting_memory_id: string | null;
+  decided_by: string | null;
+  decided_at: string | null;
+  decision_note: string | null;
+  created_at: string;
+  source_title: string | null;
+};
+export type ResearchSource = {
+  id: string;
+  kind: string;
+  title: string;
+  url: string | null;
+  trust: string;
+  status: "new" | "extracting" | "extracted" | "failed";
+  added_by: string;
+  created_at: string;
+  extracted_at: string | null;
+  last_error: string | null;
+  chars: number;
+  candidates: number;
+};
+export type KnowledgeChange = {
+  id: string;
+  scope: string;
+  topic: string | null;
+  version: number;
+  action: "add" | "update" | "merge_evidence" | "rollback" | "retire";
+  memory_id: string | null;
+  previous_memory_id: string | null;
+  approved_by: string;
+  proposed_by: string | null;
+  created_at: string;
+};

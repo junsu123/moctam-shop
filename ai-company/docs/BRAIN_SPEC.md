@@ -195,6 +195,13 @@ Những thứ **không bao giờ** được tự động duyệt:
 - thay đổi quy tắc cốt lõi, quyền, chính sách bảo mật, cấu hình hệ thống (SRS §5.5);
 - khẳng định về công dụng sức khỏe của sản phẩm.
 
+**Triển khai 5a** (`app/learning/`, chi tiết ở `progress/sprint-5.md`):
+- trùng lặp tạm dùng pg_trgm ≥ 0,8 trên văn bản bỏ dấu (vector ≥ 0,92 khi có embedding thật);
+- danh sách không tự duyệt mở rộng: ngân sách, giá/khuyến mãi, loại `policy`, mọi kiến thức `procedural`;
+- mâu thuẫn dữ liệu sản phẩm chỉ xét khi mệnh đề nêu tên sản phẩm có trong catalog;
+- rủi ro cao chỉ Owner duyệt (Director duyệt để sau); phiên bản tăng theo phạm vi trong `knowledge_changes`;
+- nhãn sản phẩm website đồng bộ mỗi giờ thành `product:<id>`, nguồn chính thức.
+
 ### 7.3. Học từ kết quả: thang bằng chứng (SRS §5.4)
 
 | Mức | Điều kiện | Được dùng thế nào |

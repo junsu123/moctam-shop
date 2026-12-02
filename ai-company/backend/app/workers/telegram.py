@@ -16,6 +16,7 @@ from app.core.config import get_settings
 from app.core.logging import setup_logging
 from app.domain import store
 from app.knowledge import brand  # noqa: F401 — duyệt giọng văn thương hiệu bằng nút Telegram
+from app.learning import service as learning_service  # noqa: F401 — duyệt kiến thức mới bằng nút Telegram
 from app.tasks import hooks  # noqa: F401 — duyệt bằng nút Telegram đánh thức đúng task đang chờ
 from app.telegram import bot, service
 

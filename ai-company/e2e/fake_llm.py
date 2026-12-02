@@ -5,6 +5,8 @@ Trả lời như Anthropic /v1/messages và OpenAI /chat/completions, nội dung
 - nếu trong đề bài có góp ý của Owner: kết quả có câu "Đơn đặt trước 15 giờ được gửi sáng hôm sau".
 - chuỗi mục tiêu (Sprint 4c-1): AI CEO giao Giám đốc Marketing; Giám đốc giao SEO rồi Nội dung (`after`); SEO đọc catalog + câu
   hỏi khách; Nội dung viết blog từ dàn ý của SEO và nhãn sản phẩm. Kết quả dựng từ dữ liệu có trong prompt.
+- bộ trích xuất kiến thức (Sprint 5a): với tài liệu giao hàng, trả 2 mệnh đề có trích dẫn thật + 1 mệnh đề trích dẫn bịa
+  (phải bị bỏ).
 """
 
 from __future__ import annotations
@@ -94,6 +96,19 @@ def chain(agent: str, prompt: str, compose: bool) -> dict | None:
 
 def answer(system: str, prompt: str) -> dict:
     title = (re.search(r"^Tiêu đề: (.*)$", prompt, re.M) or [None, ""])[1]
+    if "bộ trích xuất kiến thức" in system:
+        if "giao hàng nội thành" not in prompt:
+            return {"claims": []}
+        return {
+            "claims": [
+                {"title": "Thời gian giao nội thành", "claim": "Mộc Tâm giao hàng nội thành Hà Nội trong 24 giờ.",
+                 "quote": "giao hàng nội thành Hà Nội trong 24 giờ", "topic": "giao_hang_noi_thanh", "category": "other"},
+                {"title": "Miễn phí vận chuyển từ 500.000đ", "claim": "Đơn từ 500.000đ được miễn phí vận chuyển.",
+                 "quote": "Đơn từ 500.000đ được miễn phí vận chuyển", "topic": "phi_van_chuyen", "category": "policy"},
+                {"title": "Giao hỏa tốc 2 giờ", "claim": "Mộc Tâm giao hỏa tốc trong 2 giờ toàn quốc.",
+                 "quote": "giao hỏa tốc trong 2 giờ toàn quốc", "category": "other"},
+            ]
+        }  # fmt: skip
     if "bộ kiểm duyệt nội dung" in system:  # bộ phân loại rủi ro của Content Gate
         return {"risk": "low", "reason": "nội dung thông tin thông thường"}
     if title.startswith("Review:"):  # Giám đốc Marketing review bài của cấp dưới

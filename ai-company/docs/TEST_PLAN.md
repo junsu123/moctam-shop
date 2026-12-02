@@ -78,6 +78,8 @@
 | LT-07 | Không tự duyệt: ứng viên chạm quyền, chính sách, công dụng sức khỏe → luôn chờ Owner |
 | LT-08 | Mâu thuẫn với dữ liệu sản phẩm từ website → bị gắn cờ, không vào shared |
 
+Đã có ở Sprint 5a (`test_learning.py`): LT-01, LT-02 + LT-04 (một test: phạm vi, phiên bản hiệu lực, thay bản, quay lại, RLS giữa phòng), LT-03, LT-07 (gồm duyệt qua API), LT-08 (FakeSite; thêm ca số tiền không gắn sản phẩm không bị coi là sai giá); thêm: bằng chứng tự khai bị loại, Extractor cách ly bỏ trích dẫn bịa, đồng bộ nhãn sản phẩm có phiên bản/nghỉ hưu, API học tập. E2E bước 8q: tải tài liệu → duyệt → Đã học → sổ thay đổi. LT-05 đạt qua AC-BRAIN-01 (4c-2); LT-06 ở 5b.
+
 ## 5. Chứng minh yêu cầu đặc biệt về bộ não (SRS §19)
 
 `AC-BRAIN-01` (kịch bản đầy đủ ở BRAIN_SPEC §11) chạy **lặp cho từng agent trong 15 agent**, gồm hai bản:

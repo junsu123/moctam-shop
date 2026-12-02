@@ -22,6 +22,8 @@ from app.core.config import get_settings
 from app.core.logging import setup_logging
 from app.evaluation import service as evaluation
 from app.knowledge import brand  # noqa: F401 — duyệt giọng văn thương hiệu
+from app.learning import service as learning
+from app.learning import sources as learning_sources
 from app.tasks import bus, engine, graph, hooks, reconcile, scheduler  # noqa: F401 — hooks: đăng ký xử lý phê duyệt
 
 log = logging.getLogger("aico.worker")
@@ -35,6 +37,8 @@ def worker_id() -> str:
 _last_publish = 0.0
 _last_phase = 0.0
 _last_eval = 0.0
+_last_products = 0.0
+PRODUCTS_EVERY_S = 3600  # nhãn sản phẩm website → kiến thức chung
 EVAL_EVERY_S = 15  # việc vừa xong được chấm trong vài chục giây; không có gì chờ thì không gọi model
 
 
@@ -107,10 +111,18 @@ async def main() -> None:
                 last_reconcile = time.monotonic()
                 if rep.requeued or rep.timed_out:
                     log.info("Đối soát: nhận lại %d, quá giờ %d", len(rep.requeued), len(rep.timed_out))
-            global _last_eval  # noqa: PLW0603
-            if time.monotonic() - _last_eval > EVAL_EVERY_S:  # Evaluation Service: chấm việc đã kết thúc (gọi model giám khảo)
+            global _last_eval, _last_products  # noqa: PLW0603
+            if time.monotonic() - _last_eval > EVAL_EVERY_S:  # Evaluation Service + 5 cửa của Learning Engine
                 _last_eval = time.monotonic()
                 await evaluation.run_pending()
+                await learning.run_pending()
+            if time.monotonic() - _last_products > PRODUCTS_EVERY_S:
+                _last_products = time.monotonic()
+                try:
+                    async with db.engine().begin() as c:
+                        await learning_sources.sync_products(c)
+                except Exception as e:  # noqa: BLE001 — website lỗi không được làm dừng worker
+                    log.warning("Đồng bộ nhãn sản phẩm lỗi %s", type(e).__name__)
             for t in await claim(wid, s.worker_concurrency - len(running)):
                 job = asyncio.create_task(graph.execute(t, wid))
                 running.add(job)
