@@ -22,11 +22,11 @@ from app.core.config import get_settings
 from app.core.logging import setup_logging
 from app.evaluation import service as evaluation
 from app.knowledge import brand  # noqa: F401 — duyệt giọng văn thương hiệu
-from app.learning import feedback as learning_feedback
 from app.learning import proposals as learning_proposals
 from app.learning import scheduler as learning_scheduler
 from app.learning import service as learning
-from app.learning import sources as learning_sources
+from app.office import standup as office_standup
+from app.office import sync as office_sync
 from app.tasks import bus, engine, graph, hooks, reconcile, scheduler  # noqa: F401 — hooks: đăng ký xử lý phê duyệt
 
 log = logging.getLogger("aico.worker")
@@ -40,12 +40,8 @@ def worker_id() -> str:
 _last_publish = 0.0
 _last_phase = 0.0
 _last_eval = 0.0
-_last_products = 0.0
-_last_feedback = 0.0
 _last_learn = 0.0
 _last_shadow = 0.0
-PRODUCTS_EVERY_S = 3600  # nhãn sản phẩm website → kiến thức chung
-FEEDBACK_EVERY_S = 3600  # nhân viên duyệt bản nháp AI trên website → điểm + ghi chú hướng dẫn
 LEARN_EVERY_S = 600
 SHADOW_EVERY_S = (
     60  # chạy bóng bộ não đề xuất trên việc thật vừa xong (mỗi lượt vài việc)  # Learning Scheduler: phiên học hằng đêm + sau thất bại
@@ -122,7 +118,7 @@ async def main() -> None:
                 last_reconcile = time.monotonic()
                 if rep.requeued or rep.timed_out:
                     log.info("Đối soát: nhận lại %d, quá giờ %d", len(rep.requeued), len(rep.timed_out))
-            global _last_eval, _last_products, _last_feedback, _last_learn, _last_shadow  # noqa: PLW0603
+            global _last_eval, _last_learn, _last_shadow  # noqa: PLW0603
             if time.monotonic() - _last_eval > EVAL_EVERY_S:  # Evaluation Service + 5 cửa của Learning Engine
                 _last_eval = time.monotonic()
                 for name, fn in (("Chấm điểm", evaluation.run_pending), ("Duyệt kiến thức", learning.run_pending)):
@@ -130,20 +126,14 @@ async def main() -> None:
                         await fn()
                     except Exception as e:  # noqa: BLE001
                         log.warning("%s lỗi %s %s", name, type(e).__name__, getattr(e, "code", ""))
-            if time.monotonic() - _last_products > PRODUCTS_EVERY_S:
-                _last_products = time.monotonic()
-                try:
-                    async with db.engine().begin() as c:
-                        await learning_sources.sync_products(c)
-                except Exception as e:  # noqa: BLE001 — website lỗi không được làm dừng worker
-                    log.warning("Đồng bộ nhãn sản phẩm lỗi %s", type(e).__name__)
-            if time.monotonic() - _last_feedback > FEEDBACK_EVERY_S:
-                _last_feedback = time.monotonic()
-                try:
-                    async with db.engine().begin() as c:
-                        await learning_feedback.import_website(c)
-                except Exception as e:  # noqa: BLE001 — website lỗi không được làm dừng worker
-                    log.warning("Nhập phản hồi website lỗi %s", type(e).__name__)
+            try:  # đồng bộ website theo lịch + lượt Owner bấm "Đồng bộ ngay"; có sổ ghi `sync_runs`
+                await office_sync.tick()
+            except Exception as e:  # noqa: BLE001 — website lỗi không được làm dừng worker
+                log.warning("Đồng bộ website lỗi %s", type(e).__name__)
+            try:  # họp giao ban hằng ngày (số liệu thật, không gọi model)
+                await office_standup.tick()
+            except Exception as e:  # noqa: BLE001
+                log.warning("Giao ban lỗi %s", type(e).__name__)
             if time.monotonic() - _last_learn > LEARN_EVERY_S:
                 _last_learn = time.monotonic()
                 try:

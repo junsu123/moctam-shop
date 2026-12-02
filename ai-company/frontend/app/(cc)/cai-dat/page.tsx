@@ -1,6 +1,6 @@
 "use client";
 
-import { Clock, Cpu, Globe, KeyRound, Link2, MessageCircle, Plug, Send, ShieldCheck, Trash2, Wallet, Wrench } from "lucide-react";
+import { Building2, Clock, Cpu, Globe, KeyRound, Link2, MessageCircle, Plug, Send, ShieldCheck, Trash2, Wallet, Wrench } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { useShell } from "@/components/shell";
@@ -8,12 +8,12 @@ import { useConfirm } from "@/components/ui/dialog";
 import { Badge, Bar, Card, Empty, ErrorAlert, Loading, PageHeader } from "@/components/ui/primitives";
 import { Tabs, TabPanel, useTabParam } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
-import { api, ApiError, type Budget, type Hours, type Overview, type Provider, type TgStatus, type ToolInfo, type WebsiteInfo } from "@/lib/api";
+import { api, ApiError, type Budget, type Hours, type OfficeSettings, type Overview, type Provider, type TgStatus, type ToolInfo, type WebsiteInfo } from "@/lib/api";
 import { LEVEL, RISK } from "@/lib/labels";
 import { usd, when } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
 
-const TABS = ["telegram", "ngan-sach", "gio", "nha-cung-cap", "website", "cong-cu"] as const;
+const TABS = ["telegram", "ngan-sach", "gio", "van-phong", "nha-cung-cap", "website", "cong-cu"] as const;
 type Tab = (typeof TABS)[number];
 const msg = (x: unknown) => (x instanceof ApiError ? (x.code === "REAUTH_CANCELLED" ? "" : x.message) : "Có lỗi, thử lại.");
 
@@ -30,6 +30,7 @@ export default function SettingsPage() {
           { id: "telegram", label: "Telegram", icon: <Send size={16} aria-hidden="true" /> },
           { id: "ngan-sach", label: "Ngân sách AI", icon: <Wallet size={16} aria-hidden="true" /> },
           { id: "gio", label: "Giờ làm việc", icon: <Clock size={16} aria-hidden="true" /> },
+          { id: "van-phong", label: "Văn phòng", icon: <Building2 size={16} aria-hidden="true" /> },
           { id: "nha-cung-cap", label: "Nhà cung cấp AI", icon: <Cpu size={16} aria-hidden="true" /> },
           { id: "website", label: "Website", icon: <Globe size={16} aria-hidden="true" /> },
           { id: "cong-cu", label: "Công cụ", icon: <Wrench size={16} aria-hidden="true" /> },
@@ -39,6 +40,7 @@ export default function SettingsPage() {
         {tab === "telegram" && <TelegramTab />}
         {tab === "ngan-sach" && <BudgetTab />}
         {tab === "gio" && <HoursTab />}
+        {tab === "van-phong" && <OfficeTab />}
         {tab === "nha-cung-cap" && <ProvidersTab />}
         {tab === "website" && <WebsiteTab />}
         {tab === "cong-cu" && <ToolsTab />}
@@ -398,6 +400,81 @@ function HoursTab() {
             <span>Im lặng đến</span>
             <input className="input" name="quiet_end" type="time" defaultValue={h.quiet_end} required />
           </label>
+        </div>
+      </Card>
+    </form>
+  );
+}
+
+// ---------------------------------------------------------------- Văn phòng: giờ giao ban
+const WEEKDAYS: [number, string][] = [
+  [1, "T2"],
+  [2, "T3"],
+  [3, "T4"],
+  [4, "T5"],
+  [5, "T6"],
+  [6, "T7"],
+  [7, "CN"],
+];
+
+function OfficeTab() {
+  const toast = useToast();
+  const { data, error } = useApi<OfficeSettings>("/office/settings");
+  const [saved, setSaved] = useState<OfficeSettings | null>(null);
+  const o = saved ?? data;
+
+  async function save(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const body: OfficeSettings = {
+      standup_enabled: f.get("standup_enabled") === "on",
+      standup_time: String(f.get("standup_time")),
+      standup_minutes: Number(f.get("standup_minutes")),
+      standup_weekdays: f.getAll("standup_weekdays").map(Number),
+    };
+    if (!body.standup_weekdays.length) return toast("Chọn ít nhất một ngày họp.", "error");
+    try {
+      setSaved(await api<OfficeSettings>("/office/settings", { method: "PUT", body }));
+      toast("Đã lưu lịch giao ban.");
+    } catch (x) {
+      toast(msg(x), "error");
+    }
+  }
+
+  if (!o) return error ? <ErrorAlert>{error}</ErrorAlert> : <Loading what="cài đặt văn phòng" />;
+  return (
+    <form onSubmit={save} key={JSON.stringify(o)}>
+      <Card
+        title="Họp giao ban hằng ngày"
+        description="Các agent họp ở phòng họp của Văn phòng 3D. Biên bản tổng hợp từ việc thật (đã xong, đang làm, đang vướng), không gọi AI nên không tốn ngân sách. Máy tắt lúc họp thì họp bù trong 2 giờ."
+        footer={
+          <button type="submit" className="btn btn-primary">
+            Lưu lịch giao ban
+          </button>
+        }
+      >
+        <div className="form-grid">
+          <label className="check">
+            <input type="checkbox" name="standup_enabled" defaultChecked={o.standup_enabled} /> Bật họp giao ban
+          </label>
+          <label className="field">
+            <span>Giờ họp (giờ Việt Nam)</span>
+            <input className="input" name="standup_time" type="time" defaultValue={o.standup_time} required />
+          </label>
+          <label className="field">
+            <span>Thời lượng (phút)</span>
+            <input className="input" name="standup_minutes" type="number" min={5} max={30} defaultValue={o.standup_minutes} required />
+          </label>
+          <fieldset className="field">
+            <legend>Ngày họp</legend>
+            <div className="row">
+              {WEEKDAYS.map(([d, l]) => (
+                <label key={d} className="check">
+                  <input type="checkbox" name="standup_weekdays" value={d} defaultChecked={o.standup_weekdays.includes(d)} /> {l}
+                </label>
+              ))}
+            </div>
+          </fieldset>
         </div>
       </Card>
     </form>
